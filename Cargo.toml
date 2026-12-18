@@ -1,11 +1,13 @@
 [package]
 name = "framework"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
 bevy = "0.20.1"
-engine = { git = "https://github.com/timroboticus/engine", tag = "v0.1.1" }
+engine = { git = "https://github.com/timroboticus/engine", tag = "v0.3.1" }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
@@ -20,3 +22,6 @@ opt-level = 3
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+[dev-dependencies]
+parts = { git = "https://github.com/timroboticus/parts", tag = "v0.2.1" }
