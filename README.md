@@ -41,6 +41,9 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
   with soft start (`ramp_s` seconds from 0 to full), which keeps a light robot from wheel-spin
   and wheelies, as on a real one.
 - `RadioDrive { pins }`: drives from radio channels `THROTTLE` and `STEER`.
+- `PolicyDrive { pins, computer, timeout_s, max_steer }`: drives from the `THROTTLE` and `STEER`
+  channels of the commands that the onboard computer named `computer` sends. Stops the motors when
+  no command has arrived for `timeout_s`, as when the computer overheats and shuts down.
 - `AvoidObstacles::new(pins, &[sensors], stop_distance_m)`: drives forward, turns in place
   while a range sensor sees something closer.
 - `PlayerControlled` + `KeyboardRadioPlugin`: WASD / arrows set the radio channels of marked
@@ -54,9 +57,9 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
 
 ```toml
 [dependencies]
-framework = { git = "https://github.com/timroboticus/framework", tag = "v0.3.0" }
-engine = { git = "https://github.com/timroboticus/engine", tag = "v0.4.1" }
-parts = { git = "https://github.com/timroboticus/parts", tag = "v0.3.1" }  # real parts catalog
+framework = { git = "https://github.com/timroboticus/framework", tag = "v0.4.0" }
+engine = { git = "https://github.com/timroboticus/engine", tag = "v0.5.0" }
+parts = { git = "https://github.com/timroboticus/parts", tag = "v0.4.0" }  # real parts catalog
 bevy = "0.20.1"
 ```
 

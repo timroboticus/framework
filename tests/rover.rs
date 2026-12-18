@@ -192,3 +192,67 @@ fn avoider_does_not_hit_walls() {
     );
     assert!(pose.up().y > 0.9, "should stay upright");
 }
+
+#[test]
+fn policy_drive_stops_when_commands_stop() {
+    let with_computer = ROVER
+        .replace("lm2596-buck-5v", "pololu-d24v50f5")
+        .replace(
+            r#"(name: "buck","#,
+            r#"(name: "pi", part: "raspberry-pi-5"), (name: "buck","#,
+        )
+        .replace(
+            r#"("buck.OUT", "mcu.5V"),"#,
+            r#"("buck.OUT", "mcu.5V"), ("buck.OUT", "pi.5V"), ("pi.TX", "mcu.GPIO23"), ("mcu.GPIO5", "pi.RX"),"#,
+        )
+        .replace(
+            "mounts: [",
+            r#"mounts: [ Chassis(part: "pi", position_m: (0.0, 0.03, 0.0)),"#,
+        );
+    let build = build_robot(
+        &RobotDesign::from_ron(&with_computer).unwrap(),
+        &parts::catalog(),
+    )
+    .unwrap_or_else(|r| panic!("{r}"));
+    let firmware = PolicyDrive {
+        pins: rover().drive_pins.unwrap(),
+        computer: "pi".into(),
+        timeout_s: 0.3,
+        max_steer: 0.3,
+    };
+
+    let mut app = headless_app(0);
+    app.add_plugins(ArenaPlugin {
+        config: ArenaConfig {
+            size: 20.0,
+            obstacle_count: 0,
+            ..default()
+        },
+    });
+    let robot = spawn_robot(
+        &mut app.world_mut().commands(),
+        &build,
+        Transform::IDENTITY,
+        firmware,
+    );
+    app.world_mut().flush();
+    app.finish();
+    app.cleanup();
+
+    let mut command = PolicyCommand::default();
+    command[THROTTLE] = 0.6;
+    let mut positions = Vec::new();
+    for update in 0..180 {
+        if update < 60 {
+            app.world_mut()
+                .get_mut::<Circuit>(robot)
+                .unwrap()
+                .send_command(command);
+        }
+        app.update();
+        positions.push(app.world().get::<Transform>(robot).unwrap().translation);
+    }
+    assert!(positions[59].z < -0.2, "should drive, at {}", positions[59]);
+    let rolled = positions[179].distance(positions[120]);
+    assert!(rolled < 0.02, "still moving {rolled} m after the timeout");
+}

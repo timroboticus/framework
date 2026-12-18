@@ -420,6 +420,7 @@ fn part_color(model: &Model) -> Color {
     match model {
         Model::Battery { .. } => Color::srgb(0.2, 0.5, 0.25),
         Model::Microcontroller { .. } => Color::srgb(0.1, 0.1, 0.12),
+        Model::Computer { .. } => Color::srgb(0.1, 0.45, 0.2),
         Model::RangeSensor { .. } => Color::srgb(0.2, 0.4, 0.9),
         Model::Imu { .. } => Color::srgb(0.6, 0.2, 0.7),
         Model::MotorDriver { .. } => Color::srgb(0.8, 0.15, 0.15),

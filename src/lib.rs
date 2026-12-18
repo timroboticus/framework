@@ -6,8 +6,8 @@ pub mod robot;
 
 pub mod prelude {
     pub use crate::firmware::{
-        AvoidObstacles, DrivePins, HBridgePins, KeyboardRadioPlugin, PlayerControlled, RadioDrive,
-        STEER, THROTTLE,
+        AvoidObstacles, DrivePins, HBridgePins, KeyboardRadioPlugin, PlayerControlled, PolicyDrive,
+        RadioDrive, STEER, THROTTLE,
     };
     pub use crate::robot::{BaseDesign, Mount, RobotBuild, RobotDesign, build_robot, spawn_robot};
 }

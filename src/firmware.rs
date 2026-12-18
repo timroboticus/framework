@@ -70,6 +70,34 @@ pub struct PlayerControlled;
 pub const THROTTLE: usize = 0;
 pub const STEER: usize = 1;
 
+/// Drives from the throttle and steer channels ([`THROTTLE`], [`STEER`]) of a trained policy's
+/// commands, sent by an onboard computer. Stops when they stop coming.
+pub struct PolicyDrive {
+    pub pins: DrivePins,
+    /// Part name of the computer.
+    pub computer: String,
+    pub timeout_s: f32,
+    /// Wheel command at full steer, to keep the robot from spinning faster than its tires hold.
+    pub max_steer: f32,
+}
+
+impl Controller for PolicyDrive {
+    fn reset(&mut self) {
+        self.pins.commanded = [0.0; 2];
+    }
+
+    fn tick(&mut self, io: &mut McuIo) {
+        let (throttle, steer) = match io.command(&self.computer) {
+            Some((command, age_s)) if age_s <= self.timeout_s => (
+                command[THROTTLE].clamp(-1.0, 1.0),
+                command[STEER].clamp(-1.0, 1.0) * self.max_steer,
+            ),
+            _ => (0.0, 0.0),
+        };
+        self.pins.drive(io, throttle + steer, throttle - steer);
+    }
+}
+
 /// Drives from radio throttle/steer channels, like an RC receiver wired to the MCU.
 pub struct RadioDrive {
     pub pins: DrivePins,
