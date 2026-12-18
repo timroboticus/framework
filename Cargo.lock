@@ -2629,8 +2629,8 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.5.0"
-source = "git+https://github.com/timroboticus/engine?tag=v0.5.0#651c575c8ad8a133f76bc5f1bc09f4c7adc98ff7"
+version = "0.5.1"
+source = "git+https://github.com/timroboticus/engine?tag=v0.5.1#103615e05efa1658b1d449bfb62476d923214406"
 dependencies = [
  "bevy",
  "mujoco-rs",
@@ -2821,7 +2821,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "framework"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "bevy",
  "engine",
@@ -4539,8 +4539,8 @@ dependencies = [
 
 [[package]]
 name = "parts"
-version = "0.4.0"
-source = "git+https://github.com/timroboticus/parts?tag=v0.4.0#8da1081cb2e87e45ce24ea9fac584e815f3ef617"
+version = "0.4.1"
+source = "git+https://github.com/timroboticus/parts?tag=v0.4.1#3b3b8675063b64db881150156e43434de5b92d5b"
 dependencies = [
  "engine",
 ]
