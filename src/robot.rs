@@ -1,10 +1,9 @@
 //! Robots described as data: a mechanical base, real parts from a catalog, their wiring and where
 //! they are mounted.
 
-use std::f32::consts::PI;
+use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
-use engine::avian3d::prelude::*;
 use engine::catalog::{Model, PartCatalog};
 use engine::prelude::*;
 use serde::Deserialize;
@@ -21,14 +20,13 @@ pub struct RobotDesign {
     pub drive_pins: Option<crate::firmware::DrivePins>,
 }
 
-/// The mechanical frame: a chassis plate, two wheels on motor shafts and a ball caster.
+/// The mechanical frame: a chassis plate with two wheels on the shafts of motors bolted under it.
+/// The axles sit at the motors' center, so the ride height follows from the parts.
 #[derive(Clone, Debug, Deserialize)]
 pub struct BaseDesign {
     /// Width (X), thickness (Y), length (Z).
     pub chassis_size_m: (f32, f32, f32),
     pub chassis_material: String,
-    /// Height of the plate's center above the wheel axles.
-    pub chassis_above_axle_m: f32,
     pub wheel_radius_m: f32,
     pub wheel_width_m: f32,
     pub wheel_mass_kg: f32,
@@ -37,7 +35,6 @@ pub struct BaseDesign {
     pub track_width_m: f32,
     /// Z of the axle relative to the chassis center (positive = toward the rear).
     pub axle_offset_m: f32,
-    pub caster_radius_m: f32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -66,6 +63,14 @@ pub enum Mount {
     Shaft {
         encoder: String,
         motor: String,
+    },
+    /// A ball caster (a catalog part id, not part of the electronics) under the plate at
+    /// `position_m` (X, Z), raised by `spacer_m` of spacers and standoffs.
+    Caster {
+        part: String,
+        position_m: (f32, f32),
+        #[serde(default)]
+        spacer_m: f32,
     },
 }
 
@@ -104,6 +109,17 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
     };
     let (mut left, mut right) = (0, 0);
     for mount in &design.mounts {
+        if let Mount::Caster { part, .. } = mount {
+            if catalog
+                .parts
+                .get(part)
+                .and_then(|spec| ball_caster("caster", spec, &catalog.materials, 0.0))
+                .is_none()
+            {
+                mount_errors.push(format!("`{part}` is not a ball caster in the catalog"));
+            }
+            continue;
+        }
         let (name, ok) = match mount {
             Mount::Chassis { part, .. } => (part, model_of(part).is_some()),
             Mount::LeftWheel { motor } | Mount::RightWheel { motor } => {
@@ -122,6 +138,7 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
                 matches!(model_of(encoder), Some(Model::Encoder { .. }))
                     && matches!(model_of(motor), Some(Model::DcMotor { .. })),
             ),
+            Mount::Caster { .. } => unreachable!(),
         };
         if !ok {
             mount_errors.push(format!(
@@ -152,6 +169,14 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
             message,
         });
     }
+    if !report.has_errors()
+        && let Some(message) = stance_warning(design, catalog)
+    {
+        report.issues.push(Issue {
+            severity: IssueSeverity::Warning,
+            message,
+        });
+    }
     match netlist {
         Some(netlist) if !report.has_errors() => Ok(RobotBuild {
             design: design.clone(),
@@ -163,54 +188,83 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
     }
 }
 
-/// Spawns the robot standing on the ground at `at` and returns the chassis entity, which carries
-/// the [`Circuit`] (running `controller`) and a [`Radio`].
+/// Height of the plate's bottom above flat ground when resting on the wheels.
+fn plate_bottom_on_wheels(design: &RobotDesign, catalog: &PartCatalog) -> Option<f32> {
+    let motor = design.mounts.iter().find_map(|m| match m {
+        Mount::LeftWheel { motor } | Mount::RightWheel { motor } => Some(motor),
+        _ => None,
+    })?;
+    let part = design.electronics.parts.iter().find(|p| &p.name == motor)?;
+    let motor_height = catalog.parts.get(&part.part)?.size_m.1;
+    Some(design.base.wheel_radius_m + motor_height / 2.0)
+}
+
+/// Warns when the casters won't hold the plate level on flat ground.
+fn stance_warning(design: &RobotDesign, catalog: &PartCatalog) -> Option<String> {
+    let on_wheels = plate_bottom_on_wheels(design, catalog)?;
+    let casters: Vec<_> = design
+        .mounts
+        .iter()
+        .filter_map(|m| match m {
+            Mount::Caster {
+                part,
+                position_m,
+                spacer_m,
+            } => match catalog.parts.get(part)?.model {
+                Model::BallCaster { height_m, .. } => Some((position_m.1, height_m + spacer_m)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    if casters.is_empty() {
+        return Some(
+            "no caster: the chassis rests on its wheels and tips onto an edge of the plate".into(),
+        );
+    }
+    casters.iter().find_map(|&(z, height)| {
+        let tilt = (height - on_wheels)
+            .atan2((z - design.base.axle_offset_m).abs())
+            .to_degrees();
+        (tilt.abs() > 1.0).then(|| {
+            format!(
+                "caster is {:.1} mm {} than the wheels: the chassis will tilt {:.1}°",
+                (height - on_wheels).abs() * 1000.0,
+                if tilt > 0.0 { "taller" } else { "shorter" },
+                tilt.abs()
+            )
+        })
+    })
+}
+
+/// Spawns the robot resting on flat ground at `at` (it drops a couple of millimetres and settles)
+/// and returns the chassis entity: the root of its [`BodyTree`], carrying the [`Circuit`]
+/// (running `controller`) and a [`Radio`]. Each wheel is a body named `"{motor} wheel"`.
 pub fn spawn_robot(
     commands: &mut Commands,
     build: &RobotBuild,
     at: Transform,
     controller: impl Controller,
 ) -> Entity {
-    let base = &build.design.base;
+    let design = &build.design;
+    let base = &design.base;
     let catalog = &build.catalog;
     let material = |id: &str| catalog.materials[id].clone();
     let (cw, ch, cl) = base.chassis_size_m;
-    let chassis_y = base.wheel_radius_m + base.chassis_above_axle_m;
-    let chassis_material = material(&base.chassis_material);
+    let plate_center =
+        plate_bottom_on_wheels(design, catalog).expect("validated wheels") + ch / 2.0;
+    let name = design.name.clone();
 
-    let chassis = commands
-        .spawn((
-            Name::new(build.design.name.clone()),
-            RigidBody::Dynamic,
-            SleepingDisabled,
-            Collider::cuboid(cw, ch, cl),
-            ColliderDensity(chassis_material.density_kg_m3),
-            engine::arena::surface(&chassis_material),
-            at * Transform::from_xyz(0.0, chassis_y, 0.0),
-            ShapeVisual::new(
-                VisualShape::Cuboid(Vec3::new(cw, ch, cl)),
-                Color::srgb(0.85, 0.85, 0.8),
-            ),
-            Radio::default(),
-        ))
-        .id();
-
-    commands.spawn((
-        Name::new("caster"),
-        ChildOf(chassis),
-        Collider::sphere(base.caster_radius_m),
-        ColliderDensity(7850.0),
-        Friction::new(0.0).with_combine_rule(CoefficientCombine::Min),
-        Transform::from_xyz(
-            0.0,
-            base.caster_radius_m - chassis_y,
-            -(cl / 2.0 - base.caster_radius_m * 2.0),
-        ),
-        ShapeVisual::new(
-            VisualShape::Sphere(base.caster_radius_m),
-            Color::srgb(0.7, 0.7, 0.75),
-        ),
-    ));
+    let mut chassis = BodyDef::new(name.clone(), JointDef::Free)
+        .at(at * Transform::from_xyz(0.0, plate_center + 0.002, 0.0));
+    chassis.geoms.push(
+        GeomDef::solid(
+            "plate",
+            Shape::Box(Vec3::new(cw, ch, cl)),
+            material(&base.chassis_material),
+        )
+        .colored(Color::srgb(0.85, 0.85, 0.8)),
+    );
 
     let part_spec = |name: &str| {
         build
@@ -220,91 +274,80 @@ pub fn spawn_robot(
             .expect("validated")
     };
     let mut circuit = Circuit::new(build.netlist.clone(), controller);
-    let mut wheels = Vec::new();
 
-    for mount in &build.design.mounts {
-        let (Mount::LeftWheel { motor } | Mount::RightWheel { motor }) = mount else {
-            continue;
-        };
-        let side = if matches!(mount, Mount::LeftWheel { .. }) {
-            -1.0
-        } else {
-            1.0
-        };
-        let spec = part_spec(motor);
-        let params = DcMotorParams::from_model(&spec.model).expect("validated motor");
-        let axle = Vec3::new(
-            side * base.track_width_m / 2.0,
-            -base.chassis_above_axle_m,
-            base.axle_offset_m,
-        );
-
-        // The motor body is bolted to the chassis, inboard of its wheel, shaft along X.
-        let (sx, sy, sz) = spec.size_m;
-        let motor_size = Vec3::new(sz, sy, sx);
-        commands.spawn((
-            Name::new(motor.clone()),
-            ChildOf(chassis),
-            Collider::cuboid(motor_size.x, motor_size.y, motor_size.z),
-            ColliderDensity(spec.mass_kg / motor_size.element_product()),
-            Transform::from_translation(
-                axle - Vec3::X * side * (base.wheel_width_m / 2.0 + motor_size.x / 2.0 + 0.002),
-            ),
-            ShapeVisual::new(VisualShape::Cuboid(motor_size), Color::srgb(0.6, 0.6, 0.65)),
-        ));
-
-        let r = base.wheel_radius_m;
-        let w = base.wheel_width_m;
-        let m = base.wheel_mass_kg;
-        let wheel_material = material(&base.wheel_material);
-        // The engine simulates spin and tire grip; the collider only carries the load.
-        let collider = commands
-            .spawn((
-                Name::new(format!("{motor} wheel")),
-                ChildOf(chassis),
-                Collider::sphere(r),
-                ColliderDensity(m / (4.0 / 3.0 * PI * r * r * r)),
-                Friction::new(0.0).with_combine_rule(CoefficientCombine::Min),
-                Transform::from_translation(axle),
-            ))
-            .id();
-        let index = wheels.len();
-        wheels.push(Wheel::new(
-            collider,
-            axle,
-            Vec3::X * side,
-            r,
-            wheel_material.friction,
-            0.5 * m * r * r + params.reflected_inertia_kg_m2,
-        ));
-        commands
-            .spawn((
-                ChildOf(chassis),
-                WheelVisual { index },
-                Transform::from_translation(axle),
-                Visibility::default(),
-            ))
-            .with_child(ShapeVisual::new(
-                VisualShape::Cylinder {
-                    radius: r,
-                    height: w,
-                },
-                Color::srgb(0.1, 0.1, 0.1),
-            ))
-            .with_child((
-                Transform::from_xyz(0.0, w * 0.55, 0.0),
-                ShapeVisual::new(
-                    VisualShape::Cuboid(Vec3::new(r * 0.3, 0.002, r * 1.6)),
-                    Color::srgb(0.9, 0.8, 0.2),
-                ),
-            ));
-        circuit
-            .mount_motor_on_wheel(motor, index)
-            .expect("validated motor");
-    }
-
-    for mount in &build.design.mounts {
+    for mount in &design.mounts {
         match mount {
+            Mount::LeftWheel { motor } | Mount::RightWheel { motor } => {
+                let side = if matches!(mount, Mount::LeftWheel { .. }) {
+                    -1.0
+                } else {
+                    1.0
+                };
+                let spec = part_spec(motor);
+                // Bolted under the plate, inboard of its wheel, shaft along X.
+                let (sx, sy, sz) = spec.size_m;
+                let motor_size = Vec3::new(sz, sy, sx);
+                let axle = Vec3::new(
+                    side * base.track_width_m / 2.0,
+                    -ch / 2.0 - sy / 2.0,
+                    base.axle_offset_m,
+                );
+                let housing =
+                    axle - Vec3::X * side * (base.wheel_width_m / 2.0 + motor_size.x / 2.0 + 0.002);
+                chassis.geoms.push(
+                    GeomDef::new(
+                        motor.clone(),
+                        Shape::Box(motor_size),
+                        spec.mass_kg,
+                        material(&spec.material),
+                    )
+                    .at(Transform::from_translation(housing))
+                    .colored(Color::srgb(0.6, 0.6, 0.65)),
+                );
+
+                let r = base.wheel_radius_m;
+                let w = base.wheel_width_m;
+                let wheel_name = format!("{motor} wheel");
+                // The shaft points outward: a positive voltage turns the left wheel forward.
+                let mut wheel = BodyDef::new(
+                    wheel_name.clone(),
+                    JointDef::Hinge {
+                        axis: Vec3::X * side,
+                        armature: 0.0,
+                        damping: 0.0,
+                        frictionloss: 0.0,
+                    },
+                )
+                .at(Transform::from_translation(axle));
+                let across = Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2));
+                wheel.geoms.push(
+                    GeomDef::new(
+                        "tire",
+                        Shape::Cylinder {
+                            radius: r,
+                            length: w,
+                        },
+                        base.wheel_mass_kg,
+                        material(&base.wheel_material),
+                    )
+                    .at(across)
+                    .colored(Color::srgb(0.1, 0.1, 0.1)),
+                );
+                let mut stripe = GeomDef::new(
+                    "stripe",
+                    Shape::Box(Vec3::new(0.002, r * 1.6, r * 0.3)),
+                    0.0,
+                    material(&base.wheel_material),
+                )
+                .at(Transform::from_xyz(side * w * 0.55, 0.0, 0.0))
+                .colored(Color::srgb(0.9, 0.8, 0.2));
+                stripe.collides = false;
+                wheel.geoms.push(stripe);
+                chassis.children.push(wheel);
+                circuit
+                    .mount_motor(motor, &wheel_name)
+                    .expect("validated motor");
+            }
             Mount::Chassis {
                 part,
                 position_m,
@@ -320,34 +363,57 @@ pub fn spawn_robot(
                         pitch_deg.to_radians(),
                         0.0,
                     ));
-                commands.spawn((
-                    Name::new(part.clone()),
-                    ChildOf(chassis),
-                    Collider::cuboid(size.x, size.y, size.z),
-                    ColliderDensity(spec.mass_kg / size.element_product()),
-                    local,
-                    ShapeVisual::new(VisualShape::Cuboid(size), part_color(&spec.model)),
-                ));
+                chassis.geoms.push(
+                    GeomDef::new(
+                        part.clone(),
+                        Shape::Box(size),
+                        spec.mass_kg,
+                        material(&spec.material),
+                    )
+                    .at(local)
+                    .colored(part_color(&spec.model)),
+                );
                 match spec.model {
                     Model::RangeSensor { .. } => {
                         let front = local * Transform::from_xyz(0.0, 0.0, -size.z / 2.0);
-                        circuit.mount_range_sensor(part, front).expect("validated");
+                        circuit
+                            .mount_range_sensor(part, &name, front)
+                            .expect("validated");
                     }
-                    Model::Imu { .. } => circuit.mount_imu(part, local).expect("validated"),
+                    Model::Imu { .. } => circuit.mount_imu(part, &name, local).expect("validated"),
                     _ => {}
                 }
             }
             Mount::Shaft { encoder, motor } => {
                 circuit.mount_encoder(encoder, motor).expect("validated");
             }
-            Mount::LeftWheel { .. } | Mount::RightWheel { .. } => {}
+            Mount::Caster {
+                part,
+                position_m,
+                spacer_m,
+            } => {
+                let index = chassis.children.len();
+                let caster = ball_caster(
+                    &format!("caster {index}"),
+                    &catalog.parts[part],
+                    &catalog.materials,
+                    *spacer_m,
+                )
+                .expect("validated caster")
+                .at(Transform::from_xyz(position_m.0, -ch / 2.0, position_m.1));
+                chassis.children.push(caster);
+            }
         }
     }
 
     commands
-        .entity(chassis)
-        .insert((circuit, Wheels::new(wheels)));
-    chassis
+        .spawn((
+            Name::new(name),
+            BodyTree(chassis),
+            circuit,
+            Radio::default(),
+        ))
+        .id()
 }
 
 fn part_color(model: &Model) -> Color {

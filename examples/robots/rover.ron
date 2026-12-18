@@ -4,7 +4,6 @@
     base: (
         chassis_size_m: (0.10, 0.003, 0.15),
         chassis_material: "abs",
-        chassis_above_axle_m: 0.012,
         // Pololu 60x8 mm wheels.
         wheel_radius_m: 0.03,
         wheel_width_m: 0.008,
@@ -12,8 +11,6 @@
         wheel_material: "rubber",
         track_width_m: 0.125,
         axle_offset_m: 0.035,
-        // 3/8" ball caster.
-        caster_radius_m: 0.0048,
     ),
     electronics: (
         parts: [
@@ -70,7 +67,6 @@
         ],
     ),
     mounts: [
-        // The pack sits between the axle and the caster, keeping the nose down under acceleration.
         Chassis(part: "battery", position_m: (0.0, 0.012, -0.035)),
         Chassis(part: "buck", position_m: (-0.025, 0.0085, -0.002)),
         Chassis(part: "shifter", position_m: (0.01, 0.0025, -0.003)),
@@ -84,6 +80,9 @@
         RightWheel(motor: "right_motor"),
         Shaft(encoder: "left_encoder", motor: "left_motor"),
         Shaft(encoder: "right_encoder", motor: "right_motor"),
+        // Plate bottom on the wheels: 30 mm wheel radius + 5 mm (half the motor height) = 35 mm.
+        // The caster is 20.8 mm tall: its 1/16" + 1/8" spacers (4.8 mm) and a 9.4 mm standoff.
+        Caster(part: "pololu-ball-caster-3-4in-metal", position_m: (0.0, -0.055), spacer_m: 0.0142),
     ],
     // The motors are rated 6 V on an 8.4 V pack: cap PWM at 70%.
     drive_pins: (

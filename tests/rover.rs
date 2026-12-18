@@ -1,5 +1,4 @@
 use bevy::prelude::*;
-use engine::avian3d::prelude::*;
 use engine::prelude::*;
 use framework::prelude::*;
 
@@ -65,6 +64,17 @@ fn run(
     arena_size: f32,
     seconds: f32,
 ) -> (Transform, f32, f32, f32) {
+    run_design(rover(), controller, radio, battery_soc, arena_size, seconds)
+}
+
+fn run_design(
+    design: RobotDesign,
+    controller: impl Controller,
+    radio: [f32; 2],
+    battery_soc: f32,
+    arena_size: f32,
+    seconds: f32,
+) -> (Transform, f32, f32, f32) {
     let mut app = headless_app(0);
     let catalog = parts::catalog();
     app.add_plugins(ArenaPlugin {
@@ -76,7 +86,7 @@ fn run(
             ..default()
         },
     });
-    let build = build_robot(&rover(), &catalog).unwrap();
+    let build = build_robot(&design, &catalog).unwrap();
     let robot = {
         let mut commands = app.world_mut().commands();
         spawn_robot(&mut commands, &build, Transform::IDENTITY, controller)
@@ -96,16 +106,34 @@ fn run(
     let mut last = Vec3::ZERO;
     for _ in 0..(seconds * TIMESTEP_HZ as f32) as usize {
         app.update();
-        let p = app.world().get::<Position>(robot).unwrap().0;
+        let p = app.world().get::<Transform>(robot).unwrap().translation;
         min_wall_gap = min_wall_gap.min(arena_size / 2.0 - p.x.abs().max(p.z.abs()));
         travelled += p.xz().distance(last.xz());
         last = p;
     }
     let world = app.world();
-    let pose = Transform::from_translation(world.get::<Position>(robot).unwrap().0)
-        .with_rotation(world.get::<Rotation>(robot).unwrap().0);
+    let pose = *world.get::<Transform>(robot).unwrap();
     let soc = world.get::<Circuit>(robot).unwrap().state.battery_soc[&0];
     (pose, soc, min_wall_gap, travelled)
+}
+
+#[test]
+fn rests_level_on_its_caster() {
+    let (pose, _, _, _) = run(radio_drive(), [0.0, 0.0], 1.0, 20.0, 1.0);
+    let pitch = pose.forward().y.asin().to_degrees();
+    assert!(pitch.abs() < 0.5, "pitch {pitch:.2}°");
+}
+
+#[test]
+fn tips_onto_its_nose_without_a_caster() {
+    let mut design = rover();
+    design.mounts.retain(|m| !matches!(m, Mount::Caster { .. }));
+    let build = build_robot(&design, &parts::catalog()).unwrap();
+    assert!(build.report.to_string().contains("no caster"));
+    let (pose, _, _, _) = run_design(design, radio_drive(), [0.0, 0.0], 1.0, 20.0, 1.0);
+    let pitch = pose.forward().y.asin().to_degrees();
+    // Nose on the floor: the plate front drops from 35 mm to 0 over about 110 mm.
+    assert!(pitch < -15.0, "pitch {pitch:.2}°");
 }
 
 fn radio_drive() -> RadioDrive {

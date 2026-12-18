@@ -4,8 +4,6 @@ use bevy::prelude::*;
 use engine::prelude::*;
 use serde::Deserialize;
 
-use crate::control::PlayerControlled;
-
 /// Controller pins of one H-bridge channel (IN1/IN2/PWM style, e.g. TB6612FNG).
 #[derive(Clone, Debug, Deserialize)]
 pub struct HBridgePins {
@@ -63,6 +61,10 @@ impl DrivePins {
         self.right.write(io, self.commanded[1], self.max_duty);
     }
 }
+
+/// Marks robots that [`KeyboardRadioPlugin`] steers.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct PlayerControlled;
 
 /// Radio channels used by [`RadioDrive`].
 pub const THROTTLE: usize = 0;

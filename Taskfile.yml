@@ -18,11 +18,6 @@ tasks:
     cmds:
       - cargo run {{.CLI_ARGS}}
 
-  drive:
-    desc: "Drive a robot in a generated arena with WASD (pass -- --seed N)"
-    cmds:
-      - cargo run --release --example drive -- {{.CLI_ARGS}}
-
   rover:
     desc: "Run the parts-built rover (pass -- --controller keyboard|avoid --seed N)"
     cmds:
