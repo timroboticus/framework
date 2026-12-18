@@ -17,3 +17,8 @@ tasks:
     desc: Run the default binary, if any
     cmds:
       - cargo run {{.CLI_ARGS}}
+
+  drive:
+    desc: "Drive a robot in a generated arena with WASD (pass -- --seed N)"
+    cmds:
+      - cargo run --release --example drive -- {{.CLI_ARGS}}
