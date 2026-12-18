@@ -75,3 +75,7 @@ task rover -- --controller avoid --seed 7   # keyboard (default) or avoid
 ```sh
 task check   # fmt, clippy, tests
 ```
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
