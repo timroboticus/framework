@@ -141,7 +141,11 @@ impl RobotBuild {
 /// Validates the wiring and mounts, and once those are right, the pins that the firmware uses. On
 /// failure, the report lists every problem.
 pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotBuild, Report> {
-    let (netlist, mut report) = Netlist::build(&design.electronics, catalog);
+    let mut electronics = design.electronics.clone();
+    if let Some(pins) = &design.drive_pins {
+        electronics.max_duty = electronics.max_duty.or(Some(pins.max_duty));
+    }
+    let (netlist, mut report) = Netlist::build(&electronics, catalog);
     let mut mount_errors = Vec::new();
     let mut mounted = std::collections::BTreeSet::new();
     let model_of = |name: &str| {

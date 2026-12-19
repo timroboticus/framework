@@ -10,10 +10,16 @@ fn rover() -> RobotDesign {
 
 #[test]
 fn rover_validates_with_expected_warnings() {
-    let build = build_robot(&rover(), &parts::catalog()).unwrap_or_else(|r| panic!("{r}"));
-    let warnings = build.report.to_string();
-    assert!(warnings.contains("keep PWM below"), "{warnings}");
-    assert!(warnings.contains("continuous rating"), "{warnings}");
+    let warnings = |design| {
+        let build = build_robot(&design, &parts::catalog()).unwrap_or_else(|r| panic!("{r}"));
+        build.report.to_string()
+    };
+    let capped = warnings(rover());
+    assert!(capped.contains("continuous rating"), "{capped}");
+    assert!(!capped.contains("keep PWM below"), "{capped}");
+    let mut design = rover();
+    design.drive_pins.as_mut().unwrap().max_duty = 1.0;
+    assert!(warnings(design).contains("keep PWM below 71%"));
 }
 
 #[test]
