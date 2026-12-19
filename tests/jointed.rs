@@ -25,8 +25,10 @@ const DESIGN: &str = r#"(
             (name: "supply", part: "dfrobot-fit0170-12v"),
             (name: "pc", part: "beelink-mini-s12-n95"),
             (name: "can", part: "waveshare-usb-can-a"),
+            (name: "eye", part: "realsense-d435i"),
         ],
-        wires: [("battery.+", "supply.VIN"), ("supply.OUT", "pc.12V"), ("pc.USB1", "can.USB")],
+        wires: [("battery.+", "supply.VIN"), ("supply.OUT", "pc.12V"), ("pc.USB1", "can.USB"),
+            ("pc.USB2", "eye.USB")],
     ),
     actuators: { "geared": (
         motor: "mad-m6c12-150kv", drive: "b-g431b-esc1", encoder: "as5600-breakout",
@@ -36,7 +38,7 @@ const DESIGN: &str = r#"(
     ) },
     joints: [(name: "elbow", actuator: "geared", bus: "can.CAN", can_id: 1,
         stiffness_nm_per_rad: 20.0, damping_nm_s_per_rad: 2.0, torque_limit_nm: 6.0, start_rad: 0.5)],
-    mounts: [],
+    mounts: [(part: "eye", link: "arm", outside: (position_m: (0, 0.2125, 0), pitch_deg: -30))],
 )"#;
 
 struct Straighten;
@@ -81,6 +83,12 @@ fn a_program_moves_a_joint() {
         app.update();
     }
     assert!(angle(&app).abs() < 0.05, "{}", angle(&app));
+    // From 0.3625 m up, the middle of its depth picture meets the floor 30 degrees down.
+    let eye = build.netlist.part("eye").unwrap().0;
+    let circuit = app.world().get::<Circuit>(robot).unwrap();
+    let depth = circuit.state.cameras[&eye].depth.clone().unwrap();
+    let middle = depth.distances_m[depth.distances_m.len() / 2];
+    assert!((middle - 0.725).abs() < 0.06, "{middle}");
     let height = app.world().get::<Transform>(robot).unwrap().translation.y;
     assert!(
         (height - 0.05).abs() < 0.003,

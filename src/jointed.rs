@@ -7,6 +7,9 @@ use engine::catalog::{MaterialSpec, Model, PartCatalog};
 use engine::prelude::*;
 use serde::Deserialize;
 
+/// A program sets this number of its command above 0 to allow every joint its peak torque.
+pub const PEAK_CHANNEL: usize = COMMAND_CHANNELS - 1;
+
 /// What is in the robot and how it is wired. Its shape is a [`Link`].
 #[derive(Clone, Debug, Deserialize)]
 pub struct JointedDesign {
@@ -21,8 +24,8 @@ pub struct JointedDesign {
     pub actuators: BTreeMap<String, Actuator>,
     /// The order in which a program on the computer commands them.
     pub joints: Vec<DrivenJoint>,
-    /// Sensors, at the center of the link that they are on. Other parts are inside the body, whose
-    /// mass and shape include them.
+    /// Sensors. Without a place of its own, one is inside the body at the center of its link. The
+    /// body's mass and shape include what is inside.
     pub mounts: Vec<SensorMount>,
 }
 
@@ -49,6 +52,9 @@ pub struct DrivenJoint {
     pub stiffness_nm_per_rad: f32,
     pub damping_nm_s_per_rad: f32,
     pub torque_limit_nm: f32,
+    /// The limit while the program sets [`PEAK_CHANNEL`]. The same as `torque_limit_nm` if `None`.
+    #[serde(default)]
+    pub peak_torque_nm: Option<f32>,
     #[serde(default)]
     pub start_rad: f32,
 }
@@ -57,6 +63,33 @@ pub struct DrivenJoint {
 pub struct SensorMount {
     pub part: String,
     pub link: String,
+    /// For a part that was added to the body: it has a shape and mass of its own.
+    #[serde(default)]
+    pub outside: Option<Place>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Place {
+    /// Center of the part in the link's frame.
+    pub position_m: Vec3,
+    /// Positive looks up.
+    #[serde(default)]
+    pub pitch_deg: f32,
+    /// Positive looks left.
+    #[serde(default)]
+    pub yaw_deg: f32,
+}
+
+impl Place {
+    fn pose(&self) -> Transform {
+        let (yaw, pitch) = (self.yaw_deg.to_radians(), self.pitch_deg.to_radians());
+        Transform::from_translation(self.position_m).with_rotation(Quat::from_euler(
+            EulerRot::YXZ,
+            yaw,
+            pitch,
+            0.0,
+        ))
+    }
 }
 
 /// One rigid piece of a body and everything that hangs on it. Forward is −Z.
@@ -189,6 +222,11 @@ pub struct JointedBuild {
 }
 
 impl JointedBuild {
+    /// The link that a joint of the design turns.
+    pub fn link(&self, joint: &str) -> &str {
+        &self.links[joint]
+    }
+
     /// Name of the drive of a joint, for [`ProgramIo::joint`](engine::prelude::ProgramIo::joint).
     pub fn drive(joint: &str) -> String {
         format!("{joint} drive")
@@ -284,9 +322,9 @@ pub fn build_jointed(
     for joint in joints.difference(&driven) {
         errors.push(format!("joint `{joint}` has no actuator"));
     }
-    if design.joints.len() > COMMAND_CHANNELS {
+    if design.joints.len() > PEAK_CHANNEL {
         errors.push(format!(
-            "a computer can command at most {COMMAND_CHANNELS} joints"
+            "a computer can command at most {PEAK_CHANNEL} joints"
         ));
     }
     for mount in &design.mounts {
@@ -303,7 +341,19 @@ pub fn build_jointed(
     }
     let root = material.and_then(|material| {
         let root = body_def(body, design, meshes, material);
-        root.map_err(|e| errors.push(e)).ok()
+        let mut root = root.map_err(|e| errors.push(e)).ok()?;
+        for mount in &design.mounts {
+            let part = electronics.parts.iter().find(|p| p.name == mount.part)?;
+            if let (Some(place), Some(spec)) = (mount.outside, catalog.parts.get(&part.part)) {
+                let material = catalog.materials.get(&spec.material)?.clone();
+                let shape = Shape::Box(Vec3::from(spec.size_m));
+                let mut added = BodyDef::new(&mount.part, JointDef::Fixed).at(place.pose());
+                let solid = GeomDef::new(&mount.part, shape, spec.mass_kg, material);
+                added.geoms.push(solid.colored(Color::srgb(0.6, 0.6, 0.65)));
+                find_link(&mut root, &mount.link)?.children.push(added);
+            }
+        }
+        Some(root)
     });
     for message in errors {
         let severity = IssueSeverity::Error;
@@ -323,6 +373,13 @@ pub fn build_jointed(
         }
         _ => Err(report),
     }
+}
+
+fn find_link<'a>(body: &'a mut BodyDef, name: &str) -> Option<&'a mut BodyDef> {
+    if body.name == name {
+        return Some(body);
+    }
+    body.children.iter_mut().find_map(|c| find_link(c, name))
 }
 
 fn start_rad(design: &JointedDesign, joint: &LinkJoint) -> f32 {
@@ -464,9 +521,47 @@ pub fn spawn_jointed(
     at: Transform,
     program: impl Program,
 ) -> Entity {
+    let standing = Posture {
+        trunk: at * Transform::from_xyz(0.0, build.stand_m + 0.002, 0.0),
+        angles_rad: build.design.joints.iter().map(|j| j.start_rad).collect(),
+    };
+    spawn_posed(commands, build, &standing, program)
+}
+
+/// Where the trunk of a robot is, and how its joints are bent, in the order of
+/// [`JointedDesign::joints`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Posture {
+    pub trunk: Transform,
+    pub angles_rad: Vec<f32>,
+}
+
+fn bend(body: &mut BodyDef, angles: &BTreeMap<&str, f32>) {
+    if let (JointDef::Hinge { start_rad, .. }, Some(angle)) =
+        (&mut body.joint, angles.get(body.name.as_str()))
+    {
+        *start_rad = *angle;
+    }
+    for child in &mut body.children {
+        bend(child, angles);
+    }
+}
+
+/// [`spawn_jointed`] in any other posture, such as in the air to drop it.
+pub fn spawn_posed(
+    commands: &mut Commands,
+    build: &JointedBuild,
+    posture: &Posture,
+    program: impl Program,
+) -> Entity {
     let design = &build.design;
     let mut body = build.body.clone();
-    body.pose = at * Transform::from_xyz(0.0, build.stand_m + 0.002, 0.0);
+    body.pose = posture.trunk;
+    let links = design.joints.iter().map(|j| build.links[&j.name].as_str());
+    bend(
+        &mut body,
+        &links.zip(posture.angles_rad.iter().copied()).collect(),
+    );
 
     let mut circuit = Circuit::new(build.netlist.clone(), ());
     for (channel, joint) in design.joints.iter().enumerate() {
@@ -477,6 +572,8 @@ pub fn spawn_jointed(
             stiffness_nm_per_rad: joint.stiffness_nm_per_rad,
             damping_nm_s_per_rad: joint.damping_nm_s_per_rad,
             torque_limit_nm: joint.torque_limit_nm,
+            peak_torque_nm: joint.peak_torque_nm.unwrap_or(joint.torque_limit_nm),
+            peak_channel: Some(PEAK_CHANNEL),
             channel,
         };
         let drive = JointedBuild::drive(&joint.name);
@@ -485,8 +582,9 @@ pub fn spawn_jointed(
             .expect("validated");
     }
     for mount in &design.mounts {
+        let on = mount.outside.map_or(&mount.link, |_| &mount.part);
         circuit
-            .mount(&mount.part, &mount.link, Transform::IDENTITY)
+            .mount(&mount.part, on, Transform::IDENTITY)
             .expect("validated");
     }
     let computer = build

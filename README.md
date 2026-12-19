@@ -49,9 +49,14 @@ For a body that somebody designed, with a drive on every joint and a program on 
   [robots-gym's humanoid](https://github.com/timroboticus/robots-gym/blob/main/src/robots_gym/robots/humanoid.ron).
 - `build_jointed(&JointedDesign, &Link, &Meshes, &PartCatalog) -> Result<JointedBuild, Report>`: engine's
   wiring validation, and that design and body have the same joints. `JointedBuild::drive(joint)` is the name
-  of a joint's drive.
+  of a joint's drive, and `link(joint)` that of the link it turns.
 - `spawn_jointed(&mut Commands, &JointedBuild, Transform, program) -> Entity`: stands it on the ground with
   its joints at `start_rad`, running an engine `Program`. Number *i* of its command is the angle of joint *i*.
+  While number `PEAK_CHANNEL` (the last) is above 0, joints may use their `peak_torque_nm`.
+- `spawn_posed(&mut Commands, &JointedBuild, &Posture { trunk, angles_rad }, program) -> Entity`: the same in any
+  pose, such as falling.
+- A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds
+  its mass and can be hit. Without it, the part is inside and its mass counts as the link's.
 
 ### Firmware (`firmware`)
 Building blocks for `engine::Controller`s, like the libraries real firmware uses.
