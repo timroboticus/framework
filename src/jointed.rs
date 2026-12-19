@@ -18,10 +18,16 @@ pub struct JointedDesign {
     pub body: String,
     /// What the links are made of.
     pub material: String,
-    /// Everything except the actuators.
+    /// Everything except the actuators and servos.
     pub electronics: Assembly,
     /// Kinds of actuators, by name.
     pub actuators: BTreeMap<String, Actuator>,
+    /// Kinds of servos, by name, to use like an actuator.
+    #[serde(default)]
+    pub servos: BTreeMap<String, Servo>,
+    /// What was built onto the body.
+    #[serde(default)]
+    pub additions: Vec<Addition>,
     /// The order in which a program on the computer commands them.
     pub joints: Vec<DrivenJoint>,
     /// Sensors. Without a place of its own, one is inside the body at the center of its link. The
@@ -41,12 +47,28 @@ pub struct Actuator {
     pub wires: Vec<(String, String)>,
 }
 
+/// Motor, gears, encoder and drive in one part.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Servo {
+    pub part: String,
+    /// From the electronics to its pins.
+    pub wires: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Addition {
+    /// Link that it hangs on.
+    pub on: String,
+    pub link: Link,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct DrivenJoint {
     /// Name of the joint in the body.
     pub name: String,
+    /// Or servo.
     pub actuator: String,
-    /// CAN pin that its drive is wired to, as `part.pin`.
+    /// Pin of the bus that its drive is wired to, as `part.pin`.
     pub bus: String,
     pub can_id: u8,
     pub stiffness_nm_per_rad: f32,
@@ -110,8 +132,22 @@ pub struct Link {
     /// What it looks like.
     #[serde(default)]
     pub looks: Vec<LinkMesh>,
+    /// Products from the catalog that it holds. With `made_of` in its shapes, they give a link without
+    /// `inertial` its mass.
+    #[serde(default)]
+    pub parts: Vec<LinkPart>,
     #[serde(default)]
     pub children: Vec<Link>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LinkPart {
+    /// In the catalog.
+    pub part: String,
+    /// Of its center.
+    pub position_m: Vec3,
+    #[serde(default)]
+    pub rotation: Quat,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -133,8 +169,19 @@ pub struct LinkInertial {
 #[derive(Clone, Debug, Deserialize)]
 pub struct LinkShape {
     pub position_m: Vec3,
+    #[serde(default)]
     pub rotation: Quat,
     pub shape: Solid,
+    /// A material, for a shape that has a mass of its own.
+    #[serde(default)]
+    pub made_of: Option<String>,
+    /// Share of its volume that is material, such as of a print.
+    #[serde(default = "solid")]
+    pub fill: f32,
+}
+
+fn solid() -> f32 {
+    1.0
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -222,9 +269,21 @@ pub struct JointedBuild {
 }
 
 impl JointedBuild {
+    pub fn total_mass(&self) -> f32 {
+        self.body.total_mass()
+    }
+
     /// The link that a joint of the design turns.
     pub fn link(&self, joint: &str) -> &str {
         &self.links[joint]
+    }
+
+    /// The motor or servo that turns a joint, and the share of its torque that gets through the gears.
+    pub fn motor(&self, joint: &DrivenJoint) -> (&str, f32) {
+        match self.design.actuators.get(&joint.actuator) {
+            Some(actuator) => (&actuator.motor, actuator.gear_efficiency),
+            None => (&self.design.servos[&joint.actuator].part, 1.0),
+        }
     }
 
     /// Name of the drive of a joint, for [`ProgramIo::joint`](engine::prelude::ProgramIo::joint).
@@ -241,6 +300,26 @@ fn with_actuators(
 ) -> Assembly {
     let mut all = design.electronics.clone();
     for joint in &design.joints {
+        if let Some(servo) = design.servos.get(&joint.actuator) {
+            let drive = JointedBuild::drive(&joint.name);
+            let Some(Model::Servo { bus, .. }) = catalog.parts.get(&servo.part).map(|s| &s.model)
+            else {
+                errors.push(format!("`{}` is not a servo in the catalog", servo.part));
+                continue;
+            };
+            let wires = servo.wires.iter();
+            all.wires
+                .extend(wires.map(|(from, pin)| (from.clone(), format!("{drive}.{pin}"))));
+            all.wires
+                .push((joint.bus.clone(), format!("{drive}.{bus}")));
+            let part = servo.part.clone();
+            all.parts.push(PartInstance {
+                name: drive.clone(),
+                part,
+            });
+            all.can_ids.insert(drive, joint.can_id);
+            continue;
+        }
         let Some(actuator) = design.actuators.get(&joint.actuator) else {
             errors.push(format!(
                 "{}: unknown actuator `{}`",
@@ -298,6 +377,7 @@ pub fn build_jointed(
 ) -> Result<JointedBuild, Report> {
     let mut errors = Vec::new();
     let electronics = with_actuators(design, catalog, &mut errors);
+    let body = &with_additions(design, body, &mut errors);
     let (netlist, mut report) = Netlist::build(&electronics, catalog);
 
     let (mut links, mut joints, mut turns) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
@@ -340,7 +420,7 @@ pub fn build_jointed(
         errors.push(format!("unknown material `{}`", design.material));
     }
     let root = material.and_then(|material| {
-        let root = body_def(body, design, meshes, material);
+        let root = body_def(body, design, meshes, material, catalog);
         let mut root = root.map_err(|e| errors.push(e)).ok()?;
         for mount in &design.mounts {
             let part = electronics.parts.iter().find(|p| p.name == mount.part)?;
@@ -373,6 +453,23 @@ pub fn build_jointed(
         }
         _ => Err(report),
     }
+}
+
+fn with_additions(design: &JointedDesign, body: &Link, errors: &mut Vec<String>) -> Link {
+    fn find<'a>(link: &'a mut Link, name: &str) -> Option<&'a mut Link> {
+        if link.name == name {
+            return Some(link);
+        }
+        link.children.iter_mut().find_map(|c| find(c, name))
+    }
+    let mut body = body.clone();
+    for addition in &design.additions {
+        match find(&mut body, &addition.on) {
+            Some(link) => link.children.push(addition.link.clone()),
+            None => errors.push(format!("the body has no link `{}`", addition.on)),
+        }
+    }
+    body
 }
 
 fn find_link<'a>(body: &'a mut BodyDef, name: &str) -> Option<&'a mut BodyDef> {
@@ -415,6 +512,7 @@ fn body_def(
     design: &JointedDesign,
     meshes: &Meshes,
     material: &MaterialSpec,
+    catalog: &PartCatalog,
 ) -> Result<BodyDef, String> {
     let joint = link
         .joint
@@ -470,12 +568,33 @@ fn body_def(
         };
         let pose = Transform::from_translation(s.position_m).with_rotation(s.rotation.normalize());
         let name = format!("{} shape {i}", link.name);
-        body.geoms
-            .push(GeomDef::new(name, shape, 0.0, material.clone()).at(pose));
+        let geom = match &s.made_of {
+            None => GeomDef::new(name, shape, 0.0, material.clone()),
+            Some(id) => {
+                let found = catalog.materials.get(id);
+                let own = found.ok_or_else(|| format!("{name}: unknown material `{id}`"))?;
+                let mut geom = GeomDef::solid(name, shape, own.clone());
+                geom.mass_kg *= s.fill;
+                geom
+            }
+        };
+        body.geoms.push(geom.at(pose));
+    }
+    for (i, held) in link.parts.iter().enumerate() {
+        let name = format!("{} part {i}", link.name);
+        let spec = catalog.parts.get(&held.part);
+        let spec = spec.ok_or_else(|| format!("{name}: unknown part `{}`", held.part))?;
+        let own = catalog.materials.get(&spec.material);
+        let own = own.ok_or_else(|| format!("{}: unknown material", held.part))?;
+        let shape = Shape::Box(Vec3::from(spec.size_m));
+        let pose =
+            Transform::from_translation(held.position_m).with_rotation(held.rotation.normalize());
+        let geom = GeomDef::new(name, shape, spec.mass_kg, own.clone()).at(pose);
+        body.geoms.push(geom.colored(Color::srgb(0.2, 0.2, 0.22)));
     }
     for child in &link.children {
         body.children
-            .push(body_def(child, design, meshes, material)?);
+            .push(body_def(child, design, meshes, material, catalog)?);
     }
     Ok(body)
 }
@@ -565,10 +684,10 @@ pub fn spawn_posed(
 
     let mut circuit = Circuit::new(build.netlist.clone(), ());
     for (channel, joint) in design.joints.iter().enumerate() {
-        let actuator = &design.actuators[&joint.actuator];
+        let actuator = design.actuators.get(&joint.actuator);
         let control = JointControl {
-            gear_ratio: actuator.gear_ratio,
-            gear_efficiency: actuator.gear_efficiency,
+            gear_ratio: actuator.map_or(1.0, |a| a.gear_ratio),
+            gear_efficiency: actuator.map_or(1.0, |a| a.gear_efficiency),
             stiffness_nm_per_rad: joint.stiffness_nm_per_rad,
             damping_nm_s_per_rad: joint.damping_nm_s_per_rad,
             torque_limit_nm: joint.torque_limit_nm,

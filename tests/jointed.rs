@@ -106,3 +106,20 @@ fn a_design_that_does_not_fit_the_body_is_an_error() {
         "{report}"
     );
 }
+
+#[test]
+fn an_addition_weighs_what_it_is_made_of() {
+    const HEAD: &str = r#"additions: [(on: "arm", link: (
+        name: "head", position_m: (0, 0.3, 0), rotation: (0, 0, 0, 1),
+        shapes: [(position_m: (0, 0, 0), shape: Box((0.1, 0.1, 0.1)), made_of: "aluminium-6061", fill: 0.5)],
+        parts: [(part: "nsk-6806zz", position_m: (0, 0.1, 0))],
+    ))],
+    joints:"#;
+    let plain = build(DESIGN).unwrap_or_else(|r| panic!("{r}"));
+    let more = build(&DESIGN.replace("joints:", HEAD)).unwrap_or_else(|r| panic!("{r}"));
+    let catalog = parts::catalog();
+    let bearing = catalog.parts["nsk-6806zz"].mass_kg;
+    let block = 0.5 * 1e-3 * catalog.materials["aluminium-6061"].density_kg_m3;
+    let added = more.total_mass() - plain.total_mass();
+    assert!((added - block - bearing).abs() < 1e-3, "{added}");
+}

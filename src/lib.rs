@@ -11,8 +11,8 @@ pub mod prelude {
         PlayerControlled, PolicyDrive, RadioDrive, STEER, THROTTLE,
     };
     pub use crate::jointed::{
-        Actuator, DrivenJoint, JointedBuild, JointedDesign, Link, Meshes, PEAK_CHANNEL, Place,
-        Posture, SensorMount, build_jointed, spawn_jointed, spawn_posed,
+        Actuator, Addition, DrivenJoint, JointedBuild, JointedDesign, Link, Meshes, PEAK_CHANNEL,
+        Place, Posture, SensorMount, Servo, build_jointed, spawn_jointed, spawn_posed,
     };
     pub use crate::robot::{
         BaseDesign, Mount, RobotBuild, RobotDesign, WheelBase, build_robot, spawn_robot,

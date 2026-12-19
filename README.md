@@ -49,12 +49,17 @@ For a body that somebody designed, with a drive on every joint and a program on 
   [robots-gym's humanoid](https://github.com/timroboticus/robots-gym/blob/main/src/robots_gym/robots/humanoid.ron).
 - `build_jointed(&JointedDesign, &Link, &Meshes, &PartCatalog) -> Result<JointedBuild, Report>`: engine's
   wiring validation, and that design and body have the same joints. `JointedBuild::drive(joint)` is the name
-  of a joint's drive, and `link(joint)` that of the link it turns.
+  of a joint's drive, and `link(joint)` that of the link it turns. `total_mass()` is the robot's in kg.
 - `spawn_jointed(&mut Commands, &JointedBuild, Transform, program) -> Entity`: stands it on the ground with
   its joints at `start_rad`, running an engine `Program`. Number *i* of its command is the angle of joint *i*.
   While number `PEAK_CHANNEL` (the last) is above 0, joints may use their `peak_torque_nm`.
 - `spawn_posed(&mut Commands, &JointedBuild, &Posture { trunk, angles_rad }, program) -> Entity`: the same in any
   pose, such as falling.
+- `servos` are kinds of servos (`part`, `wires` from the electronics to its pins), which a joint names like an
+  actuator. Only the part `"{joint} drive"` is added, on the bus and with the number of the joint.
+- `additions`: `(on: LINK, link: Link)`, what you built onto the body, such as a head. A link without
+  `inertial` weighs what its `parts` (from the catalog: `part`, `position_m`, `rotation`) and its shapes weigh
+  that are `made_of` a material, where `fill` is the share of a shape that is not hollow.
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds
   its mass and can be hit. Without it, the part is inside and its mass counts as the link's.
 
