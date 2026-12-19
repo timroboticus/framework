@@ -25,7 +25,8 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
   position_m: (x, z), spacer_m }` (a `BallCaster` from the catalog under the plate, raised by
   spacers/standoffs; it is not part of the electronics).
 - `build_robot(&RobotDesign, &PartCatalog) -> Result<RobotBuild, Report>`: engine's wiring and
-  power validation plus mount checks. `RobotBuild.report` keeps the warnings, including how far
+  power validation plus mount checks, and that the pins of `drive_pins` and `headlight` exist, are wired
+  to the driver of that wheel (or a lamp) and are used once. `RobotBuild.report` keeps the warnings, including how far
   the chassis will tilt if the caster height doesn't match the wheels, or that it has no caster.
 - `RobotBuild::wheel_base() -> Option<WheelBase>`: encoders, counts per radian (negative on the
   mirrored right side, so forward is positive for both) and wheel radius, for odometry.

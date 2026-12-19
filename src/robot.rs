@@ -1,9 +1,11 @@
 //! Robots described as data: a mechanical base, real parts from a catalog, their wiring and where
 //! they are mounted.
 
+use std::collections::BTreeMap;
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
+use engine::assembly::InputSource;
 use engine::catalog::{Model, PartCatalog};
 use engine::prelude::*;
 use serde::Deserialize;
@@ -136,7 +138,8 @@ impl RobotBuild {
     }
 }
 
-/// Validates the wiring and mounts. On failure, the report lists every problem.
+/// Validates the wiring and mounts, and once those are right, the pins that the firmware uses. On
+/// failure, the report lists every problem.
 pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotBuild, Report> {
     let (netlist, mut report) = Netlist::build(&design.electronics, catalog);
     let mut mount_errors = Vec::new();
@@ -206,6 +209,9 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
             mount_errors.push(format!("unknown material `{material}`"));
         }
     }
+    if let Some(netlist) = netlist.as_ref().filter(|_| mount_errors.is_empty()) {
+        mount_errors = pin_errors(design, netlist);
+    }
     for message in mount_errors {
         report.issues.push(Issue {
             severity: IssueSeverity::Error,
@@ -229,6 +235,85 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
         }),
         _ => Err(report),
     }
+}
+
+/// Firmware pins that don't do what the design says, given how the parts are wired.
+fn pin_errors(design: &RobotDesign, netlist: &Netlist) -> Vec<String> {
+    let mut errors = Vec::new();
+    let Some((mcu, spec)) = netlist.controller.map(|c| &netlist.parts[c]) else {
+        errors.push("the robot has no microcontroller to run its firmware".into());
+        return errors;
+    };
+    let mut used: BTreeMap<String, String> = BTreeMap::new();
+    let mut check = |field: String, pin: &str, wired: Vec<(String, Option<&InputSource>)>| {
+        let right = |source: &InputSource| matches!(source, InputSource::Controller(p) if p == pin);
+        let problem = if !spec.pins.contains_key(pin) {
+            format!("{mcu} ({}) has no pin `{pin}`", spec.id)
+        } else if !wired.iter().any(|(_, source)| source.is_some_and(right)) {
+            format!("{mcu}.{pin} is not wired to it")
+        } else if let Some(other) = used.insert(pin.to_string(), field.clone()) {
+            errors.push(format!("{field}: {mcu}.{pin} is already used by {other}"));
+            return;
+        } else {
+            return;
+        };
+        let fixes = wired.iter().map(|(input, source)| match source {
+            Some(InputSource::Controller(p)) => {
+                format!("{input} is wired to {mcu}.{p}: use \"{p}\"")
+            }
+            _ => format!("wire {input} to an output pin of {mcu}"),
+        });
+        let fixes = fixes.collect::<Vec<_>>().join(", or ");
+        errors.push(format!("{field}: {problem}; {fixes}"));
+    };
+    let input = |part: usize, pin: &String| {
+        let source = netlist.driver_inputs.get(&(part, pin.clone()));
+        (format!("{}.{pin}", netlist.name(part)), source)
+    };
+
+    if let Some(pins) = &design.drive_pins {
+        for mount in &design.mounts {
+            let (side, motor, pins) = match mount {
+                Mount::LeftWheel { motor } => ("left", motor, &pins.left),
+                Mount::RightWheel { motor } => ("right", motor, &pins.right),
+                _ => continue,
+            };
+            let channel = netlist
+                .part(motor)
+                .and_then(|(m, _)| netlist.motor_channel.get(&m));
+            let Some(&(driver, channel)) = channel else {
+                continue;
+            };
+            let Model::MotorDriver { channels, .. } = &netlist.parts[driver].1.model else {
+                continue;
+            };
+            let channel = &channels[channel];
+            let field = |name: &str| format!("drive_pins.{side}.{name} (for {motor})");
+            // Swapping in1 and in2 reverses the motor, which may be meant.
+            let (in1, in2) = (
+                || input(driver, &channel.in1),
+                || input(driver, &channel.in2),
+            );
+            check(field("in1"), &pins.in1, vec![in1(), in2()]);
+            check(field("in2"), &pins.in2, vec![in2(), in1()]);
+            check(field("pwm"), &pins.pwm, vec![input(driver, &channel.pwm)]);
+        }
+    }
+    if let Some(headlight) = &design.headlight {
+        let lamps = netlist.parts.iter().enumerate();
+        let inputs: Vec<_> = lamps
+            .filter_map(|(i, (_, spec))| match &spec.model {
+                Model::Lamp { control, .. } => Some(input(i, control.as_ref()?)),
+                _ => None,
+            })
+            .collect();
+        if inputs.is_empty() {
+            errors.push("headlight: the robot has no lamp that a pin can switch".into());
+        } else {
+            check("headlight.pin".into(), &headlight.pin, inputs);
+        }
+    }
+    errors
 }
 
 /// Height of the plate's bottom above flat ground when resting on the wheels.
@@ -352,16 +437,8 @@ pub fn spawn_robot(
                 let w = base.wheel_width_m;
                 let wheel_name = format!("{motor} wheel");
                 // The shaft points outward: a positive voltage turns the left wheel forward.
-                let mut wheel = BodyDef::new(
-                    wheel_name.clone(),
-                    JointDef::Hinge {
-                        axis: Vec3::X * side,
-                        armature: 0.0,
-                        damping: 0.0,
-                        frictionloss: 0.0,
-                    },
-                )
-                .at(Transform::from_translation(axle));
+                let mut wheel = BodyDef::new(wheel_name.clone(), JointDef::hinge(Vec3::X * side))
+                    .at(Transform::from_translation(axle));
                 let across = Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2));
                 wheel.geoms.push(
                     GeomDef::new(

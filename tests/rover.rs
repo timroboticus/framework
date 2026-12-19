@@ -57,6 +57,27 @@ fn miswired_rover_is_rejected() {
     }
 }
 
+#[test]
+fn firmware_pins_must_match_the_wiring() {
+    let errors = |from: &str, to: &str| {
+        let (wiring, pins) = ROVER.split_once("drive_pins").unwrap();
+        let text = format!("{wiring}drive_pins{}", pins.replacen(from, to, 1));
+        let design = RobotDesign::from_ron(&text).unwrap();
+        build_robot(&design, &parts::catalog()).map_or_else(|r| r.to_string(), |_| String::new())
+    };
+    let missing = errors("GPIO27", "GPIO99");
+    assert!(missing.contains("has no pin `GPIO99`"), "{missing}");
+    assert!(missing.contains(r#"use "GPIO27""#), "{missing}");
+    let unwired = errors("GPIO27", "GPIO32");
+    assert!(unwired.contains("mcu.GPIO32 is not wired"), "{unwired}");
+    let twice = errors("GPIO26", "GPIO25");
+    assert!(
+        twice.contains("already used by drive_pins.left.in1"),
+        "{twice}"
+    );
+    assert_eq!(errors("GPIO27", "GPIO27"), "");
+}
+
 fn run(
     controller: impl Controller,
     radio: [f32; 2],
