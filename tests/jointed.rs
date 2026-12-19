@@ -1,0 +1,100 @@
+//! A lamp: a foot with one driven arm, in place of a body that others designed.
+
+use bevy::prelude::*;
+use engine::prelude::*;
+use framework::prelude::*;
+
+const BODY: &str = r#"(
+    name: "foot", position_m: (0, 0, 0), rotation: (0, 0, 0, 1),
+    inertial: (mass_kg: 3.0, center_m: (0, 0, 0), inertia_kg_m2: (0.02, 0.02, 0.02, 0, 0, 0)),
+    shapes: [(position_m: (0, 0, 0), rotation: (0, 0, 0, 1), shape: Box((0.3, 0.1, 0.3)))],
+    children: [(
+        name: "arm", position_m: (0, 0.1, 0), rotation: (0, 0, 0, 1),
+        joint: (name: "elbow", axis: (1, 0, 0), limits_rad: (-1.5, 1.5), frictionloss_nm: 0.1),
+        inertial: (mass_kg: 0.3, center_m: (0, 0.1, 0), inertia_kg_m2: (1e-3, 1e-3, 1e-3, 0, 0, 0)),
+        shapes: [(position_m: (0, 0.1, 0), rotation: (0, 0, 0, 1),
+            shape: Cylinder(radius_m: 0.02, length_m: 0.2))],
+    )],
+)"#;
+
+const DESIGN: &str = r#"(
+    name: "lamp", body: "lamp", material: "pla",
+    electronics: (
+        parts: [
+            (name: "battery", part: "spektrum-6s-4000mah-30c"),
+            (name: "supply", part: "dfrobot-fit0170-12v"),
+            (name: "pc", part: "beelink-mini-s12-n95"),
+            (name: "can", part: "waveshare-usb-can-a"),
+        ],
+        wires: [("battery.+", "supply.VIN"), ("supply.OUT", "pc.12V"), ("pc.USB1", "can.USB")],
+    ),
+    actuators: { "geared": (
+        motor: "mad-m6c12-150kv", drive: "b-g431b-esc1", encoder: "as5600-breakout",
+        gear_ratio: 15.0, gear_efficiency: 0.9,
+        wires: [("battery.+", "drive.VIN"), ("drive.OUT", "motor.M"),
+            ("drive.3V3", "encoder.VCC"), ("drive.I2C", "encoder.I2C")],
+    ) },
+    joints: [(name: "elbow", actuator: "geared", bus: "can.CAN", can_id: 1,
+        stiffness_nm_per_rad: 20.0, damping_nm_s_per_rad: 2.0, torque_limit_nm: 6.0, start_rad: 0.5)],
+    mounts: [],
+)"#;
+
+struct Straighten;
+
+impl Program for Straighten {
+    fn rate_hz(&self) -> f32 {
+        50.0
+    }
+
+    fn tick(&mut self, _: &ProgramIo) -> PolicyCommand {
+        PolicyCommand::default()
+    }
+}
+
+fn build(design: &str) -> Result<JointedBuild, Report> {
+    let design = JointedDesign::from_ron(design).unwrap();
+    let body = Link::from_ron(BODY).unwrap();
+    build_jointed(&design, &body, &Meshes::new(), &parts::catalog())
+}
+
+#[test]
+fn a_program_moves_a_joint() {
+    let build = build(DESIGN).unwrap_or_else(|r| panic!("{r}"));
+    let drive = build.netlist.part(&JointedBuild::drive("elbow")).unwrap().0;
+    let mut app = headless_app(0);
+    app.add_plugins(ArenaPlugin::default());
+    let robot = spawn_jointed(
+        &mut app.world_mut().commands(),
+        &build,
+        default(),
+        Straighten,
+    );
+    app.finish();
+    app.cleanup();
+    let angle = |app: &App| {
+        let circuit = app.world().get::<Circuit>(robot).unwrap();
+        circuit.state.joints[&drive].angle_rad
+    };
+    app.update();
+    assert!(angle(&app) > 0.4, "starts bent");
+    for _ in 0..120 {
+        app.update();
+    }
+    assert!(angle(&app).abs() < 0.05, "{}", angle(&app));
+    let height = app.world().get::<Transform>(robot).unwrap().translation.y;
+    assert!(
+        (height - 0.05).abs() < 0.003,
+        "stands on its foot: {height}"
+    );
+}
+
+#[test]
+fn a_design_that_does_not_fit_the_body_is_an_error() {
+    let report = build(&DESIGN.replace("\"elbow\"", "\"knee\""))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        report.contains("no joint `knee`") && report.contains("`elbow` has no actuator"),
+        "{report}"
+    );
+}

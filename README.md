@@ -36,6 +36,23 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
   carries the `Circuit` (running `controller` on the MCU) and a `Radio`. Each wheel is a body
   `"{motor} wheel"` on a hinge driven by its motor; casters are housings with a rolling ball.
 
+### Robots with limbs (`jointed`)
+For a body that somebody designed, with a drive on every joint and a program on the onboard computer.
+- `Link` (RON): the body as a tree: `name`, `position_m`, `rotation`, `joint` (`name`, `axis`,
+  `limits_rad`, `frictionloss_nm`), `inertial` (`mass_kg`, `center_m`, `inertia_kg_m2` as xx, yy, zz, xy,
+  xz, yz), `shapes` that collide (`Box`, `Cylinder`), `looks` (names of `Meshes`) and `children`. Its masses
+  include the parts inside.
+- `JointedDesign` (RON): `name`, `body` (a name, for whoever loads it), `material`, `electronics`,
+  `actuators`, `joints`, and `mounts` of sensors on links. An `Actuator` is a motor, drive, encoder, gears
+  and their wires, described once; each `DrivenJoint` gets its own, named `"{joint} motor"` and so on, with
+  a CAN bus and number, gains, a torque limit and `start_rad`. See
+  [robots-gym's humanoid](https://github.com/timroboticus/robots-gym/blob/main/src/robots_gym/robots/humanoid.ron).
+- `build_jointed(&JointedDesign, &Link, &Meshes, &PartCatalog) -> Result<JointedBuild, Report>`: engine's
+  wiring validation, and that design and body have the same joints. `JointedBuild::drive(joint)` is the name
+  of a joint's drive.
+- `spawn_jointed(&mut Commands, &JointedBuild, Transform, program) -> Entity`: stands it on the ground with
+  its joints at `start_rad`, running an engine `Program`. Number *i* of its command is the angle of joint *i*.
+
 ### Firmware (`firmware`)
 Building blocks for `engine::Controller`s, like the libraries real firmware uses.
 - `HBridgePins { in1, in2, pwm, reversed }`: one IN1/IN2/PWM channel (e.g. TB6612FNG);
