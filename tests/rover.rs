@@ -113,7 +113,7 @@ fn run_design(
     }
     let world = app.world();
     let pose = *world.get::<Transform>(robot).unwrap();
-    let soc = world.get::<Circuit>(robot).unwrap().state.battery_soc[&0];
+    let soc = world.get::<Circuit>(robot).unwrap().state.battery_soc[&0] as f32;
     (pose, soc, min_wall_gap, travelled)
 }
 
@@ -219,6 +219,7 @@ fn policy_drive_stops_when_commands_stop() {
         computer: "pi".into(),
         timeout_s: 0.3,
         max_steer: 0.3,
+        headlight: None,
     };
 
     let mut app = headless_app(0);

@@ -74,9 +74,27 @@ pub struct PlayerControlled;
 /// Radio channels used by [`RadioDrive`].
 pub const THROTTLE: usize = 0;
 pub const STEER: usize = 1;
+/// Above 0 switches the headlight on.
+pub const HEADLIGHT: usize = 2;
+
+/// Controller pin that switches a lamp.
+#[derive(Clone, Debug, Deserialize)]
+pub struct LightPin {
+    pub pin: String,
+    /// The lamp's driver lights it while the pin is low.
+    #[serde(default)]
+    pub active_low: bool,
+}
+
+impl LightPin {
+    pub fn write(&self, io: &mut McuIo, on: bool) {
+        io.digital_write(&self.pin, on != self.active_low);
+    }
+}
 
 /// Drives from the throttle and steer channels ([`THROTTLE`], [`STEER`]) of a trained policy's
-/// commands, sent by an onboard computer. Stops when they stop coming.
+/// commands, sent by an onboard computer, and switches the headlight ([`HEADLIGHT`]). Stops when
+/// they stop coming.
 pub struct PolicyDrive {
     pub pins: DrivePins,
     /// Part name of the computer.
@@ -84,6 +102,7 @@ pub struct PolicyDrive {
     pub timeout_s: f32,
     /// Wheel command at full steer, to keep the robot from spinning faster than its tires hold.
     pub max_steer: f32,
+    pub headlight: Option<LightPin>,
 }
 
 impl Controller for PolicyDrive {
@@ -92,13 +111,17 @@ impl Controller for PolicyDrive {
     }
 
     fn tick(&mut self, io: &mut McuIo) {
-        let (throttle, steer) = match io.command(&self.computer) {
+        let (throttle, steer, light) = match io.command(&self.computer) {
             Some((command, age_s)) if age_s <= self.timeout_s => (
                 command[THROTTLE].clamp(-1.0, 1.0),
                 command[STEER].clamp(-1.0, 1.0) * self.max_steer,
+                command[HEADLIGHT] > 0.0,
             ),
-            _ => (0.0, 0.0),
+            _ => (0.0, 0.0, false),
         };
+        if let Some(headlight) = &self.headlight {
+            headlight.write(io, light);
+        }
         self.pins.drive(io, throttle + steer, throttle - steer);
     }
 }

@@ -18,7 +18,7 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
   the plate with the axle at their center, so the ride height follows from the parts;
   `electronics: Assembly` (engine's parts + wires); `mounts`; optional `drive_pins`.
   See [`examples/robots/rover.ron`](examples/robots/rover.ron).
-- `Mount`: `Chassis { part, position_m, yaw_deg, pitch_deg }` (sensors look along −Z, turned left
+- `Mount`: `Chassis { part, position_m, yaw_deg, pitch_deg }` (sensors, cameras and lamps look along −Z, turned left
   by yaw, tilted up by pitch), `LeftWheel { motor }` / `RightWheel { motor }` (the motor drives
   that wheel; its shaft points outward, so a positive voltage turns the left wheel forward and the
   right one backward, like a real mirrored pair), `Shaft { encoder, motor }`, `Caster { part,
@@ -43,8 +43,11 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
   with soft start (`ramp_s` seconds from 0 to full), which keeps a light robot from wheel-spin
   and wheelies, as on a real one. Call `reset()` from your controller's `reset`.
 - `RadioDrive { pins }`: drives from radio channels `THROTTLE` and `STEER`.
-- `PolicyDrive { pins, computer, timeout_s, max_steer }`: drives from the `THROTTLE` and `STEER`
-  channels of the commands that the onboard computer named `computer` sends. Stops the motors when
+- `LightPin { pin, active_low }`: switches a lamp; `write(io, on)`. `RobotDesign::headlight` names
+  the one of the headlight.
+- `PolicyDrive { pins, computer, timeout_s, max_steer, headlight }`: drives from the `THROTTLE` and
+  `STEER` channels of the commands that the onboard computer named `computer` sends, and switches the
+  headlight on while `HEADLIGHT` is above 0. Stops the motors when
   no command has arrived for `timeout_s`, as when the computer overheats and shuts down.
 - `AvoidObstacles::new(pins, &[sensors], stop_distance_m)`: drives forward, turns in place
   while a range sensor sees something closer.

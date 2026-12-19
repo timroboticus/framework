@@ -18,6 +18,9 @@ pub struct RobotDesign {
     /// Which controller pins drive the motors, for firmware such as [`crate::firmware::RadioDrive`].
     #[serde(default)]
     pub drive_pins: Option<crate::firmware::DrivePins>,
+    /// Which controller pin switches the headlight.
+    #[serde(default)]
+    pub headlight: Option<crate::firmware::LightPin>,
 }
 
 /// The mechanical frame: a chassis plate with two wheels on the shafts of motors bolted under it.
@@ -39,7 +42,7 @@ pub struct BaseDesign {
 
 #[derive(Clone, Debug, Deserialize)]
 pub enum Mount {
-    /// On the chassis, relative to its center. Sensors look along −Z, turned left by `yaw_deg`
+    /// On the chassis, relative to its center. Sensors, cameras and lamps look along −Z, turned left by `yaw_deg`
     /// and tilted up by `pitch_deg` (tilt a low range sensor up by about half its field of view,
     /// or it sees the floor).
     Chassis {
@@ -413,9 +416,15 @@ pub fn spawn_robot(
                     .at(local)
                     .colored(part_color(&spec.model)),
                 );
+                let front = local * Transform::from_xyz(0.0, 0.0, -size.z / 2.0);
                 match spec.model {
+                    Model::Camera(_) => {
+                        circuit.mount_camera(part, &name, front).expect("validated")
+                    }
+                    Model::Lamp { .. } => {
+                        circuit.mount_lamp(part, &name, front).expect("validated");
+                    }
                     Model::RangeSensor { .. } => {
-                        let front = local * Transform::from_xyz(0.0, 0.0, -size.z / 2.0);
                         circuit
                             .mount_range_sensor(part, &name, front)
                             .expect("validated");
@@ -463,6 +472,8 @@ fn part_color(model: &Model) -> Color {
         Model::Computer { .. } => Color::srgb(0.1, 0.45, 0.2),
         Model::RangeSensor { .. } => Color::srgb(0.2, 0.4, 0.9),
         Model::Imu { .. } => Color::srgb(0.6, 0.2, 0.7),
+        Model::Camera(_) => Color::srgb(0.05, 0.3, 0.1),
+        Model::Lamp { .. } => Color::srgb(0.9, 0.9, 0.8),
         Model::MotorDriver { .. } => Color::srgb(0.8, 0.15, 0.15),
         _ => Color::srgb(0.15, 0.35, 0.2),
     }
