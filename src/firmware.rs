@@ -47,6 +47,11 @@ pub struct DrivePins {
 }
 
 impl DrivePins {
+    /// Starts the next ramp from standstill. Call it from `Controller::reset`.
+    pub fn reset(&mut self) {
+        self.commanded = [0.0; 2];
+    }
+
     /// Positive = forward for both sides, in [-1, 1].
     pub fn drive(&mut self, io: &mut McuIo, left: f32, right: f32) {
         let step = if self.ramp_s > 0.0 {
@@ -83,7 +88,7 @@ pub struct PolicyDrive {
 
 impl Controller for PolicyDrive {
     fn reset(&mut self) {
-        self.pins.commanded = [0.0; 2];
+        self.pins.reset();
     }
 
     fn tick(&mut self, io: &mut McuIo) {
@@ -105,7 +110,7 @@ pub struct RadioDrive {
 
 impl Controller for RadioDrive {
     fn reset(&mut self) {
-        self.pins.commanded = [0.0; 2];
+        self.pins.reset();
     }
 
     fn tick(&mut self, io: &mut McuIo) {
@@ -171,7 +176,7 @@ impl AvoidObstacles {
 
 impl Controller for AvoidObstacles {
     fn reset(&mut self) {
-        self.pins.commanded = [0.0; 2];
+        self.pins.reset();
         self.turn_until_s = 0.0;
     }
 

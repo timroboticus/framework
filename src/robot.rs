@@ -93,6 +93,46 @@ pub struct RobotBuild {
     catalog: PartCatalog,
 }
 
+/// What odometry needs to know about a pair of wheels, left then right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelBase {
+    /// Part indices of the encoders on the wheel motors.
+    pub encoders: [usize; 2],
+    /// Encoder counts per radian of driving forward. The motors are mirrored, so the right one
+    /// counts backward and its value is negative.
+    pub counts_per_rad: [f32; 2],
+    pub wheel_radius_m: f32,
+}
+
+impl RobotBuild {
+    /// `None` unless both wheel motors have an encoder.
+    pub fn wheel_base(&self) -> Option<WheelBase> {
+        let wheel = |want: fn(&Mount) -> Option<&String>| {
+            let motor = self.design.mounts.iter().find_map(want)?;
+            let encoder = self.design.mounts.iter().find_map(|m| match m {
+                Mount::Shaft { encoder, motor: on } if on == motor => Some(encoder),
+                _ => None,
+            })?;
+            let (index, encoder) = self.netlist.part(encoder)?;
+            let (_, motor) = self.netlist.part(motor)?;
+            Some((index, encoder_counts_per_rad(&encoder.model, &motor.model)?))
+        };
+        let left = wheel(|m| match m {
+            Mount::LeftWheel { motor } => Some(motor),
+            _ => None,
+        })?;
+        let right = wheel(|m| match m {
+            Mount::RightWheel { motor } => Some(motor),
+            _ => None,
+        })?;
+        Some(WheelBase {
+            encoders: [left.0, right.0],
+            counts_per_rad: [left.1, -right.1],
+            wheel_radius_m: self.design.base.wheel_radius_m,
+        })
+    }
+}
+
 /// Validates the wiring and mounts. On failure, the report lists every problem.
 pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotBuild, Report> {
     let (netlist, mut report) = Netlist::build(&design.electronics, catalog);

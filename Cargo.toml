@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-bevy = "0.20.1"
+bevy = { version = "0.20.1", default-features = false }
 engine = { git = "https://github.com/timroboticus/engine", tag = "v0.5.1" }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }

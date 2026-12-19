@@ -81,10 +81,10 @@ fn run_design(
         config: ArenaConfig {
             size: arena_size,
             obstacle_count: 0,
-            floor_material: catalog.materials.get("concrete").cloned(),
-            obstacle_material: catalog.materials.get("plywood").cloned(),
             ..default()
-        },
+        }
+        .with_materials(&catalog, "concrete", "plywood")
+        .unwrap(),
     });
     let build = build_robot(&design, &catalog).unwrap();
     let robot = {

@@ -47,9 +47,10 @@ fn main() {
                     obstacle_min_size: 0.08,
                     obstacle_max_size: 0.35,
                     spawn_clearance: 0.4,
-                    floor_material: catalog.materials.get("concrete").cloned(),
-                    obstacle_material: catalog.materials.get("plywood").cloned(),
-                },
+                    ..default()
+                }
+                .with_materials(&catalog, "concrete", "plywood")
+                .expect("materials are in the parts catalog"),
             },
             ViewerPlugin,
             KeyboardRadioPlugin,

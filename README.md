@@ -27,6 +27,8 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
 - `build_robot(&RobotDesign, &PartCatalog) -> Result<RobotBuild, Report>`: engine's wiring and
   power validation plus mount checks. `RobotBuild.report` keeps the warnings, including how far
   the chassis will tilt if the caster height doesn't match the wheels, or that it has no caster.
+- `RobotBuild::wheel_base() -> Option<WheelBase>`: encoders, counts per radian (negative on the
+  mirrored right side, so forward is positive for both) and wheel radius, for odometry.
 - `spawn_robot(&mut Commands, &RobotBuild, Transform, controller) -> Entity`: spawns the robot
   just above the ground at the transform, to settle under gravity. Returns the chassis: the
   root of a `BodyTree` (plate, parts and motors as geoms with catalog mass; a free joint), which
@@ -39,7 +41,7 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
   `write(io, command, max_duty)`, 0 brakes.
 - `DrivePins { left, right, max_duty, ramp_s }`: a differential base; `drive(io, left, right)`
   with soft start (`ramp_s` seconds from 0 to full), which keeps a light robot from wheel-spin
-  and wheelies, as on a real one.
+  and wheelies, as on a real one. Call `reset()` from your controller's `reset`.
 - `RadioDrive { pins }`: drives from radio channels `THROTTLE` and `STEER`.
 - `PolicyDrive { pins, computer, timeout_s, max_steer }`: drives from the `THROTTLE` and `STEER`
   channels of the commands that the onboard computer named `computer` sends. Stops the motors when
@@ -60,7 +62,7 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
 framework = { git = "https://github.com/timroboticus/framework", tag = "v0.4.1" }
 engine = { git = "https://github.com/timroboticus/engine", tag = "v0.5.1" }
 parts = { git = "https://github.com/timroboticus/parts", tag = "v0.4.1" }  # real parts catalog
-bevy = "0.20.1"
+bevy = { version = "0.20.1", default-features = false }
 ```
 
 Use the same `engine` tag as `framework` and `parts`: different tags are different crates to
