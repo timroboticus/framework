@@ -416,22 +416,7 @@ pub fn spawn_robot(
                     .at(local)
                     .colored(part_color(&spec.model)),
                 );
-                let front = local * Transform::from_xyz(0.0, 0.0, -size.z / 2.0);
-                match spec.model {
-                    Model::Camera(_) => {
-                        circuit.mount_camera(part, &name, front).expect("validated")
-                    }
-                    Model::Lamp { .. } => {
-                        circuit.mount_lamp(part, &name, front).expect("validated");
-                    }
-                    Model::RangeSensor { .. } => {
-                        circuit
-                            .mount_range_sensor(part, &name, front)
-                            .expect("validated");
-                    }
-                    Model::Imu { .. } => circuit.mount_imu(part, &name, local).expect("validated"),
-                    _ => {}
-                }
+                circuit.mount(part, &name, local).expect("validated");
             }
             Mount::Shaft { encoder, motor } => {
                 circuit.mount_encoder(encoder, motor).expect("validated");
