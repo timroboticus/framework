@@ -75,7 +75,7 @@
         Chassis(part: "mcu", position_m: (0.015, 0.0075, 0.045)),
         // Tilted up by half their field of view so the cones clear the floor.
         Chassis(part: "sonar", position_m: (0.0, 0.0115, -0.065), pitch_deg: 8.0),
-        Chassis(part: "front_tof", position_m: (0.035, 0.003, -0.065), pitch_deg: 13.0),
+        Chassis(part: "front_tof", position_m: (0.035, 0.0055, -0.065), pitch_deg: 13.0),
         LeftWheel(motor: "left_motor"),
         RightWheel(motor: "right_motor"),
         Shaft(encoder: "left_encoder", motor: "left_motor"),

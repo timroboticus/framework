@@ -23,6 +23,36 @@ fn rover_validates_with_expected_warnings() {
 }
 
 #[test]
+fn parts_in_the_same_place_are_reported() {
+    let warnings = |design| {
+        build_robot(&design, &parts::catalog())
+            .unwrap()
+            .report
+            .to_string()
+    };
+    assert!(
+        !warnings(rover()).contains("overlap"),
+        "{}",
+        warnings(rover())
+    );
+    let mut design = rover();
+    for mount in &mut design.mounts {
+        if let Mount::Chassis {
+            part, position_m, ..
+        } = mount
+            && part == "battery"
+        {
+            position_m.1 -= 0.005;
+        }
+    }
+    let report = warnings(design);
+    assert!(
+        report.contains("the plate and `battery` overlap by 5.0 mm"),
+        "{report}"
+    );
+}
+
+#[test]
 fn miswired_rover_is_rejected() {
     let mut design = rover();
     let wires = &mut design.electronics.wires;

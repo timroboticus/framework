@@ -79,6 +79,45 @@ pub enum Mount {
     },
 }
 
+/// Parts are drawn as boxes around them, which may be in each other a little.
+const OVERLAP_M: f32 = 0.001;
+
+impl Mount {
+    /// Where a part on the chassis is.
+    fn on_chassis(&self) -> Option<Transform> {
+        let Mount::Chassis {
+            position_m,
+            yaw_deg,
+            pitch_deg,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let turned = Quat::from_euler(
+            EulerRot::YXZ,
+            yaw_deg.to_radians(),
+            pitch_deg.to_radians(),
+            0.0,
+        );
+        Some(Transform::from_translation(Vec3::from(*position_m)).with_rotation(turned))
+    }
+}
+
+impl BaseDesign {
+    /// The centers of a wheel (`side` -1 for the left one) and of its motor, which is bolted under
+    /// the plate, inboard of its wheel, with its shaft along X.
+    fn motor_place(&self, side: f32, motor_size: Vec3) -> (Vec3, Vec3) {
+        let axle = Vec3::new(
+            side * self.track_width_m / 2.0,
+            -self.chassis_size_m.1 / 2.0 - motor_size.y / 2.0,
+            self.axle_offset_m,
+        );
+        let inboard = self.wheel_width_m / 2.0 + motor_size.z / 2.0 + 0.002;
+        (axle, axle - Vec3::X * side * inboard)
+    }
+}
+
 impl RobotDesign {
     pub fn from_ron(text: &str) -> Result<Self, String> {
         ron::Options::default()
@@ -230,6 +269,14 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
             message,
         });
     }
+    if !report.has_errors() {
+        for message in overlaps(design, catalog) {
+            report.issues.push(Issue {
+                severity: IssueSeverity::Warning,
+                message,
+            });
+        }
+    }
     match netlist {
         Some(netlist) if !report.has_errors() => Ok(RobotBuild {
             design: design.clone(),
@@ -318,6 +365,102 @@ fn pin_errors(design: &RobotDesign, netlist: &Netlist) -> Vec<String> {
         }
     }
     errors
+}
+
+/// A box somewhere on the chassis.
+struct Place {
+    name: String,
+    at: Transform,
+    half: Vec3,
+}
+
+impl Place {
+    /// How far this and another box are inside each other: the shortest way to part them.
+    fn overlap(&self, other: &Self) -> f32 {
+        let axes = |p: &Place| {
+            [
+                p.at.rotation * Vec3::X,
+                p.at.rotation * Vec3::Y,
+                p.at.rotation * Vec3::Z,
+            ]
+        };
+        let (a, b) = (axes(self), axes(other));
+        let edges = a.iter().flat_map(|a| b.map(|b| a.cross(b)));
+        // Boxes are apart if they are along one of these directions (separating axis theorem).
+        let directions = a.into_iter().chain(b).chain(edges);
+        let reach = |axes: &[Vec3; 3], half: Vec3, along: Vec3| {
+            (0..3)
+                .map(|i| (axes[i].dot(along) * half[i]).abs())
+                .sum::<f32>()
+        };
+        let apart = self.at.translation - other.at.translation;
+        directions
+            .filter_map(Vec3::try_normalize)
+            .map(|d| reach(&a, self.half, d) + reach(&b, other.half, d) - apart.dot(d).abs())
+            .fold(f32::MAX, f32::min)
+    }
+}
+
+/// Warnings about parts that take up the same space.
+fn overlaps(design: &RobotDesign, catalog: &PartCatalog) -> Vec<String> {
+    let base = &design.base;
+    let (width, thick, length) = base.chassis_size_m;
+    let mut places = vec![Place {
+        name: "the plate".into(),
+        at: Transform::IDENTITY,
+        half: Vec3::new(width, thick, length) / 2.0,
+    }];
+    let size = |name: &str| {
+        let part = design.electronics.parts.iter().find(|p| p.name == name)?;
+        Some(Vec3::from(catalog.parts.get(&part.part)?.size_m))
+    };
+    for mount in &design.mounts {
+        match mount {
+            Mount::Chassis { part, .. } => {
+                let (Some(at), Some(size)) = (mount.on_chassis(), size(part)) else {
+                    continue;
+                };
+                places.push(Place {
+                    name: format!("`{part}`"),
+                    at,
+                    half: size / 2.0,
+                });
+            }
+            Mount::LeftWheel { motor } | Mount::RightWheel { motor } => {
+                let side = if matches!(mount, Mount::LeftWheel { .. }) {
+                    -1.0
+                } else {
+                    1.0
+                };
+                let Some(size) = size(motor) else { continue };
+                let (axle, housing) = base.motor_place(side, size);
+                places.push(Place {
+                    name: format!("`{motor}`"),
+                    at: Transform::from_translation(housing),
+                    half: size.zyx() / 2.0,
+                });
+                // The largest box inside a wheel.
+                let across = base.wheel_radius_m * std::f32::consts::FRAC_1_SQRT_2;
+                places.push(Place {
+                    name: format!("the wheel of `{motor}`"),
+                    at: Transform::from_translation(axle),
+                    half: Vec3::new(base.wheel_width_m / 2.0, across, across),
+                });
+            }
+            Mount::Shaft { .. } | Mount::Caster { .. } => {}
+        }
+    }
+    let mut found = Vec::new();
+    for (i, a) in places.iter().enumerate() {
+        for b in &places[i + 1..] {
+            let deep = a.overlap(b);
+            if deep > OVERLAP_M {
+                let mm = deep * 1000.0;
+                found.push(format!("{} and {} overlap by {mm:.1} mm", a.name, b.name));
+            }
+        }
+    }
+    found
 }
 
 /// Height of the plate's bottom above flat ground when resting on the wheels.
@@ -416,20 +559,12 @@ pub fn spawn_robot(
                     1.0
                 };
                 let spec = part_spec(motor);
-                // Bolted under the plate, inboard of its wheel, shaft along X.
-                let (sx, sy, sz) = spec.size_m;
-                let motor_size = Vec3::new(sz, sy, sx);
-                let axle = Vec3::new(
-                    side * base.track_width_m / 2.0,
-                    -ch / 2.0 - sy / 2.0,
-                    base.axle_offset_m,
-                );
-                let housing =
-                    axle - Vec3::X * side * (base.wheel_width_m / 2.0 + motor_size.x / 2.0 + 0.002);
+                let motor_size = Vec3::from(spec.size_m);
+                let (axle, housing) = base.motor_place(side, motor_size);
                 chassis.geoms.push(
                     GeomDef::new(
                         motor.clone(),
-                        Shape::Box(motor_size),
+                        Shape::Box(motor_size.zyx()),
                         spec.mass_kg,
                         material(&spec.material),
                     )
@@ -472,21 +607,10 @@ pub fn spawn_robot(
                     .mount_motor(motor, &wheel_name)
                     .expect("validated motor");
             }
-            Mount::Chassis {
-                part,
-                position_m,
-                yaw_deg,
-                pitch_deg,
-            } => {
+            Mount::Chassis { part, .. } => {
                 let spec = part_spec(part);
                 let size = Vec3::new(spec.size_m.0, spec.size_m.1, spec.size_m.2);
-                let local = Transform::from_xyz(position_m.0, position_m.1, position_m.2)
-                    .with_rotation(Quat::from_euler(
-                        EulerRot::YXZ,
-                        yaw_deg.to_radians(),
-                        pitch_deg.to_radians(),
-                        0.0,
-                    ));
+                let local = mount.on_chassis().expect("a part on the chassis");
                 chassis.geoms.push(
                     GeomDef::new(
                         part.clone(),
