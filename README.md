@@ -40,8 +40,12 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
 For a body that somebody designed, with a drive on every joint and a program on the onboard computer.
 - `Link` (RON): the body as a tree: `name`, `position_m`, `rotation`, `joint` (`name`, `axis`,
   `limits_rad`, or none for a wheel, `frictionloss_nm`), `inertial` (`mass_kg`, `center_m`, `inertia_kg_m2` as xx, yy, zz, xy,
-  xz, yz), `shapes` that collide (`Box`, `Cylinder`), `looks` (names of `Meshes`) and `children`. Its masses
-  include the parts inside.
+  xz, yz), `shapes` that collide (`Box`, `Cylinder`), `looks` (names of `Meshes`, with a `color`) and `children`. Its masses
+  include the parts inside. With `skin: true`, the looks are only looks and the shapes collide unseen. A shape with
+  `collides: false` is inside a cover.
+- Something has to hold every joint. `build_jointed` refuses a body if either link of a joint has no material (shapes, parts or
+  looks) within 60 mm of it, or if there is a gap of over 8 mm between them. `build_plain` builds the same robot
+  without its looks and doesn't check. Whether the material is strong enough isn't checked.
 - `JointedDesign` (RON): `name`, `body` (a name, for whoever loads it), `material`, `electronics`,
   `actuators`, `joints`, and `mounts` of sensors on links. An `Actuator` is a motor, drive, encoder, gears
   and their wires, described once; each `DrivenJoint` gets its own, named `"{joint} motor"` and so on, with

@@ -1,5 +1,6 @@
 //! Robots with limbs: a body that others designed, and a drive for every joint.
 
+use crate::support::floating_joints;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
@@ -160,6 +161,9 @@ pub struct Link {
     /// What it looks like.
     #[serde(default)]
     pub looks: Vec<LinkMesh>,
+    /// The looks are only looks: the shapes collide just as they do without them, unseen.
+    #[serde(default)]
+    pub skin: bool,
     /// Products from the catalog that it holds. With `made_of` in its shapes, they give a link without
     /// `inertial` its mass. An omni wheel turns about its local Y axis and brings its rollers.
     #[serde(default)]
@@ -211,6 +215,13 @@ pub struct LinkShape {
     /// For fingers, see [`GeomDef::grips`].
     #[serde(default)]
     pub grips: bool,
+    /// False for what is inside the cover of another link. It still holds joints.
+    #[serde(default = "yes")]
+    pub collides: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn solid() -> f32 {
@@ -250,8 +261,12 @@ impl Solid {
 #[derive(Clone, Debug, Deserialize)]
 pub struct LinkMesh {
     pub position_m: Vec3,
+    #[serde(default)]
     pub rotation: Quat,
     pub mesh: String,
+    /// Red, green and blue, from 0 to 1.
+    #[serde(default)]
+    pub color: Option<(f32, f32, f32)>,
 }
 
 /// Corners and triangles of the meshes that a body mentions, by name.
@@ -275,7 +290,7 @@ impl Link {
         from_ron(text)
     }
 
-    fn pose(&self) -> Transform {
+    pub(crate) fn pose(&self) -> Transform {
         Transform::from_translation(self.position_m).with_rotation(self.rotation.normalize())
     }
 
@@ -408,10 +423,39 @@ pub fn build_jointed(
     meshes: &Meshes,
     catalog: &PartCatalog,
 ) -> Result<JointedBuild, Report> {
+    assemble(design, body, meshes, catalog, true)
+}
+
+/// The same robot as [`build_jointed`] without its looks. Whether something holds its joints is only
+/// visible with them, so build the whole robot as well.
+pub fn build_plain(
+    design: &JointedDesign,
+    body: &Link,
+    catalog: &PartCatalog,
+) -> Result<JointedBuild, Report> {
+    fn plain(mut link: Link) -> Link {
+        link.looks.clear();
+        link.children = link.children.into_iter().map(plain).collect();
+        link
+    }
+    assemble(design, &plain(body.clone()), &Meshes::new(), catalog, false)
+}
+
+fn assemble(
+    design: &JointedDesign,
+    body: &Link,
+    meshes: &Meshes,
+    catalog: &PartCatalog,
+    check_joints: bool,
+) -> Result<JointedBuild, Report> {
     let mut errors = Vec::new();
     let electronics = with_actuators(design, catalog, &mut errors);
     let body = &with_additions(design, body, &mut errors);
     let (netlist, mut report) = Netlist::build(&electronics, catalog);
+
+    if check_joints {
+        errors.extend(floating_joints(body, meshes, catalog));
+    }
 
     let (mut links, mut joints, mut turns) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
     body.visit(&mut |link| {
@@ -598,7 +642,8 @@ fn body_def(
             inertia_kg_m2: Mat3::from_cols_array(&[xx, xy, xz, xy, yy, yz, xz, yz, zz]),
         }
     });
-    // The first mesh also collides, for all of the link.
+    // The first mesh also collides, for all of the link, unless it is only a skin.
+    let hidden = link.skin && !link.looks.is_empty();
     let mut shapes = &link.shapes[..];
     for look in &link.looks {
         let (corners, triangles) = meshes
@@ -607,7 +652,12 @@ fn body_def(
         let pose =
             Transform::from_translation(look.position_m).with_rotation(look.rotation.normalize());
         let into_mesh = pose.compute_affine().inverse();
-        let hulls = std::mem::take(&mut shapes).iter().map(|s| {
+        let colliding = if hidden {
+            &[]
+        } else {
+            std::mem::take(&mut shapes)
+        };
+        let hulls = colliding.iter().map(|s| {
             let at =
                 Transform::from_translation(s.position_m).with_rotation(s.rotation.normalize());
             let corners = s.shape.corners().into_iter();
@@ -615,7 +665,8 @@ fn body_def(
                 .map(|c| into_mesh.transform_point3(at.transform_point(c)))
                 .collect()
         });
-        let mesh = flat_mesh(corners, triangles, hulls.collect())
+        let color = look.color.unwrap_or((0.72, 0.74, 0.78));
+        let mesh = flat_mesh(corners, triangles, hulls.collect(), color)
             .map_err(|e| format!("{}: {e}", look.mesh))?;
         let shape = Shape::Mesh(std::sync::Arc::new(mesh));
         let mut geom = GeomDef::new(look.mesh.clone(), shape, 0.0, material.clone()).at(pose);
@@ -644,6 +695,8 @@ fn body_def(
         };
         let mut geom = geom.at(pose);
         geom.grips = s.grips;
+        geom.collides = s.collides;
+        geom.hidden = hidden;
         body.geoms.push(geom);
     }
     for (i, held) in link.parts.iter().enumerate() {
@@ -682,6 +735,7 @@ fn flat_mesh(
     corners: &[Vec3],
     triangles: &[[u32; 3]],
     hulls: Vec<Vec<Vec3>>,
+    (red, green, blue): (f32, f32, f32),
 ) -> Result<MeshAsset, String> {
     let mut vertices = Vec::with_capacity(triangles.len() * 3);
     let mut flat = Vec::with_capacity(triangles.len());
@@ -703,7 +757,7 @@ fn flat_mesh(
         });
     }
     let surface = Surface {
-        color: Color::srgb(0.72, 0.74, 0.78),
+        color: Color::srgb(red, green, blue),
         texture: None,
         roughness: None,
     };

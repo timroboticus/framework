@@ -7,7 +7,8 @@ use framework::prelude::*;
 const BODY: &str = r#"(
     name: "foot", position_m: (0, 0, 0), rotation: (0, 0, 0, 1),
     inertial: (mass_kg: 3.0, center_m: (0, 0, 0), inertia_kg_m2: (0.02, 0.02, 0.02, 0, 0, 0)),
-    shapes: [(position_m: (0, 0, 0), rotation: (0, 0, 0, 1), shape: Box((0.3, 0.1, 0.3)))],
+    shapes: [(position_m: (0, 0, 0), rotation: (0, 0, 0, 1), shape: Box((0.3, 0.1, 0.3))),
+        (position_m: (0, 0.075, 0), shape: Box((0.04, 0.05, 0.04)))],
     children: [(
         name: "arm", position_m: (0, 0.1, 0), rotation: (0, 0, 0, 1),
         joint: (name: "elbow", axis: (1, 0, 0), limits_rad: (-1.5, 1.5), frictionloss_nm: 0.1),
@@ -108,6 +109,26 @@ fn a_design_that_does_not_fit_the_body_is_an_error() {
 }
 
 #[test]
+fn a_joint_needs_something_that_holds_it() {
+    let design = JointedDesign::from_ron(DESIGN).unwrap();
+    let wrong = |from: &str, to: &str| {
+        assert!(BODY.contains(from));
+        let body = Link::from_ron(&BODY.replace(from, to)).unwrap();
+        build_jointed(&design, &body, &Meshes::new(), &parts::catalog())
+            .unwrap_err()
+            .to_string()
+    };
+    let arm = r#"name: "arm", position_m: (0, 0.1, 0)"#;
+    let far = wrong(arm, r#"name: "arm", position_m: (0, 10, 0)"#);
+    assert!(
+        far.contains("joint `elbow`: nothing holds it, `foot` doesn't have"),
+        "{far}"
+    );
+    let above = wrong(arm, r#"name: "arm", position_m: (0, 0.12, 0)"#);
+    assert!(above.contains("there is a gap of over 8 mm"), "{above}");
+}
+
+#[test]
 fn an_addition_weighs_what_it_is_made_of() {
     const HEAD: &str = r#"additions: [(on: "arm", link: (
         name: "head", position_m: (0, 0.3, 0), rotation: (0, 0, 0, 1),
@@ -184,6 +205,10 @@ fn a_joint_turns_a_wheel_by_speed() {
         .replace(
             "position_m: (0, 0.1, 0), rotation: (0, 0, 0, 1),\n        joint",
             "position_m: (0, 0.2, 0), rotation: (0, 0, 0, 1),\n        joint",
+        )
+        .replace(
+            "(0, 0.075, 0), shape: Box((0.04, 0.05, 0.04))",
+            "(0, 0.125, 0), shape: Box((0.04, 0.15, 0.04)), collides: false",
         )
         .replace("shapes: [(position_m: (0, 0.1, 0)", wheel)
         .replace("length_m: 0.2", "length_m: 0.05");
