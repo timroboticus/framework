@@ -60,6 +60,10 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `additions`: `(on: LINK, link: Link)`, what you built onto the body, such as a head. A link without
   `inertial` weighs what its `parts` (from the catalog: `part`, `position_m`, `rotation`) and its shapes weigh
   that are `made_of` a material, where `fill` is the share of a shape that is not hollow.
+- `bolted: true` fixes the first link to what it stands on, for an arm on a table. `hand` (`Hand`) describes two fingers:
+  the `joint` that opens them towards its upper limit (the last of the design), the place between them (`link`, `at_m`),
+  which way they point (`points`) and close (`across`), and the links of both `fingers`. Shapes with `grips: true` hold
+  things without creeping (engine's `GeomDef.grips`). `max_speed_rad_s` of a joint is for programs, which have to keep to it.
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds
   its mass and can be hit. Without it, the part is inside and its mass counts as the link's.
 

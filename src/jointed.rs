@@ -33,6 +33,28 @@ pub struct JointedDesign {
     /// Sensors. Without a place of its own, one is inside the body at the center of its link. The
     /// body's mass and shape include what is inside.
     pub mounts: Vec<SensorMount>,
+    /// Its first link is bolted to what it stands on.
+    #[serde(default)]
+    pub bolted: bool,
+    #[serde(default)]
+    pub hand: Option<Hand>,
+}
+
+/// Two fingers that hold things.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Hand {
+    /// Opens towards its upper limit. Has to be the last joint of the design.
+    pub joint: String,
+    /// Link that the place between the fingers belongs to.
+    pub link: String,
+    /// Middle of a small thing in its grip, in that link's frame.
+    pub at_m: Vec3,
+    /// Out of the hand, in that link's frame.
+    pub points: Vec3,
+    /// From one finger to the other, in that link's frame.
+    pub across: Vec3,
+    /// Links whose shapes, with those of links welded to them, touch what it holds.
+    pub fingers: [String; 2],
 }
 
 /// A motor with gears, an encoder on its shaft and a drive.
@@ -79,6 +101,9 @@ pub struct DrivenJoint {
     pub peak_torque_nm: Option<f32>,
     #[serde(default)]
     pub start_rad: f32,
+    /// The fastest that a program should turn it, like the speed setting of a servo.
+    #[serde(default)]
+    pub max_speed_rad_s: Option<f32>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -178,6 +203,9 @@ pub struct LinkShape {
     /// Share of its volume that is material, such as of a print.
     #[serde(default = "solid")]
     pub fill: f32,
+    /// For fingers, see [`GeomDef::grips`].
+    #[serde(default)]
+    pub grips: bool,
 }
 
 fn solid() -> f32 {
@@ -415,6 +443,16 @@ pub fn build_jointed(
             errors.push(format!("the body has no link `{}`", mount.link));
         }
     }
+    if let Some(hand) = &design.hand {
+        if design.joints.last().is_none_or(|j| j.name != hand.joint) {
+            errors.push(format!("the hand's joint `{}` has to be last", hand.joint));
+        }
+        for link in hand.fingers.iter().chain([&hand.link]) {
+            if !links.contains(link) {
+                errors.push(format!("the body has no link `{link}` for the hand"));
+            }
+        }
+    }
     let material = catalog.materials.get(&design.material);
     if material.is_none() {
         errors.push(format!("unknown material `{}`", design.material));
@@ -441,12 +479,19 @@ pub fn build_jointed(
     }
     match (netlist, root) {
         (Some(netlist), Some(mut root)) if !report.has_errors() => {
-            root.joint = JointDef::Free;
+            // A hanging hand doesn't lift a bolted base.
+            let mut standing = body.clone();
+            if design.bolted {
+                root.joint = JointDef::Fixed;
+                standing.children.clear();
+            } else {
+                root.joint = JointDef::Free;
+            }
             Ok(JointedBuild {
                 design: design.clone(),
                 netlist,
                 report,
-                stand_m: -lowest(body, design, Transform::IDENTITY),
+                stand_m: -lowest(&standing, design, Transform::IDENTITY),
                 body: root,
                 links: turns,
             })
@@ -578,7 +623,9 @@ fn body_def(
                 geom
             }
         };
-        body.geoms.push(geom.at(pose));
+        let mut geom = geom.at(pose);
+        geom.grips = s.grips;
+        body.geoms.push(geom);
     }
     for (i, held) in link.parts.iter().enumerate() {
         let name = format!("{} part {i}", link.name);
@@ -631,8 +678,8 @@ fn flat_mesh(
     MeshAsset::new(vertices, flat, vec![surface], hulls)
 }
 
-/// Spawns the robot standing on flat ground at `at`, with its joints at the start, and returns the
-/// entity of its trunk, which carries the [`Circuit`]. Every joint's angle is the command channel
+/// Spawns the robot standing on flat ground at `at`, or bolted to it, with its joints at the start, and
+/// returns the entity of its trunk, which carries the [`Circuit`]. Every joint's angle is the command channel
 /// with the joint's place in [`JointedDesign::joints`].
 pub fn spawn_jointed(
     commands: &mut Commands,
@@ -640,8 +687,9 @@ pub fn spawn_jointed(
     at: Transform,
     program: impl Program,
 ) -> Entity {
+    let gap_m = if build.design.bolted { 0.0 } else { 0.002 };
     let standing = Posture {
-        trunk: at * Transform::from_xyz(0.0, build.stand_m + 0.002, 0.0),
+        trunk: at * Transform::from_xyz(0.0, build.stand_m + gap_m, 0.0),
         angles_rad: build.design.joints.iter().map(|j| j.start_rad).collect(),
     };
     spawn_posed(commands, build, &standing, program)

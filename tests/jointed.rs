@@ -123,3 +123,40 @@ fn an_addition_weighs_what_it_is_made_of() {
     let added = more.total_mass() - plain.total_mass();
     assert!((added - block - bearing).abs() < 1e-3, "{added}");
 }
+
+#[test]
+fn a_bolted_foot_stays_in_place() {
+    // The foot alone would be too light to hold the arm.
+    let bolted = DESIGN.replace("mounts:", "bolted: true, mounts:");
+    let body = BODY.replace("mass_kg: 3.0", "mass_kg: 0.01");
+    let design = JointedDesign::from_ron(&bolted).unwrap();
+    let body = Link::from_ron(&body).unwrap();
+    let build = build_jointed(&design, &body, &Meshes::new(), &parts::catalog());
+    let build = build.unwrap_or_else(|r| panic!("{r}"));
+    let drive = build.netlist.part(&JointedBuild::drive("elbow")).unwrap().0;
+    let mut app = headless_app(0);
+    let at = Transform::from_xyz(0.2, 0.7, 0.0);
+    let robot = spawn_jointed(&mut app.world_mut().commands(), &build, at, Straighten);
+    app.finish();
+    app.cleanup();
+    for _ in 0..60 {
+        app.update();
+    }
+    let foot = app.world().get::<Transform>(robot).unwrap().translation;
+    assert!(foot.abs_diff_eq(Vec3::new(0.2, 0.75, 0.0), 1e-5), "{foot}");
+    let circuit = app.world().get::<Circuit>(robot).unwrap();
+    assert!(circuit.state.joints[&drive].angle_rad.abs() < 0.05);
+}
+
+#[test]
+fn a_hand_has_to_fit_the_body() {
+    let hand = r#"hand: (joint: "wrist", link: "palm", at_m: (0, 0, 0), points: (0, 1, 0), across: (1, 0, 0),
+        fingers: ("arm", "arm")), mounts:"#;
+    let report = build(&DESIGN.replace("mounts:", hand))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        report.contains("`wrist` has to be last") && report.contains("no link `palm`"),
+        "{report}"
+    );
+}
