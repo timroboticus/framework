@@ -39,7 +39,7 @@ real bodies on real joints (engine's `scene`), so they balance, tip and slip as 
 ### Robots with limbs (`jointed`)
 For a body that somebody designed, with a drive on every joint and a program on the onboard computer.
 - `Link` (RON): the body as a tree: `name`, `position_m`, `rotation`, `joint` (`name`, `axis`,
-  `limits_rad`, `frictionloss_nm`), `inertial` (`mass_kg`, `center_m`, `inertia_kg_m2` as xx, yy, zz, xy,
+  `limits_rad`, or none for a wheel, `frictionloss_nm`), `inertial` (`mass_kg`, `center_m`, `inertia_kg_m2` as xx, yy, zz, xy,
   xz, yz), `shapes` that collide (`Box`, `Cylinder`), `looks` (names of `Meshes`) and `children`. Its masses
   include the parts inside.
 - `JointedDesign` (RON): `name`, `body` (a name, for whoever loads it), `material`, `electronics`,
@@ -64,6 +64,8 @@ For a body that somebody designed, with a drive on every joint and a program on 
   the `joint` that opens them towards its upper limit (the last of the design), the place between them (`link`, `at_m`),
   which way they point (`points`) and close (`across`), and the links of both `fingers`. Shapes with `grips: true` hold
   things without creeping (engine's `GeomDef.grips`). `max_speed_rad_s` of a joint is for programs, which have to keep to it.
+- A wheel is a joint without limits whose `DrivenJoint` has `by_speed: true`: its number of the command is a speed in rad/s. An
+  `OmniWheel` among the `parts` of a link brings its rollers, and turns about the local Y axis.
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds
   its mass and can be hit. Without it, the part is inside and its mass counts as the link's.
 

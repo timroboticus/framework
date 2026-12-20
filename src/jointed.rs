@@ -90,6 +90,9 @@ pub struct DrivenJoint {
     pub name: String,
     /// Or servo.
     pub actuator: String,
+    /// A wheel: the program commands its speed (rad/s) instead of its angle.
+    #[serde(default)]
+    pub by_speed: bool,
     /// Pin of the bus that its drive is wired to, as `part.pin`.
     pub bus: String,
     pub can_id: u8,
@@ -158,7 +161,7 @@ pub struct Link {
     #[serde(default)]
     pub looks: Vec<LinkMesh>,
     /// Products from the catalog that it holds. With `made_of` in its shapes, they give a link without
-    /// `inertial` its mass.
+    /// `inertial` its mass. An omni wheel turns about its local Y axis and brings its rollers.
     #[serde(default)]
     pub parts: Vec<LinkPart>,
     #[serde(default)]
@@ -179,7 +182,9 @@ pub struct LinkPart {
 pub struct LinkJoint {
     pub name: String,
     pub axis: Vec3,
-    pub limits_rad: (f32, f32),
+    /// Turns without end if `None`, as wheels do.
+    #[serde(default)]
+    pub limits_rad: Option<(f32, f32)>,
     pub frictionloss_nm: f32,
 }
 
@@ -491,7 +496,7 @@ pub fn build_jointed(
                 design: design.clone(),
                 netlist,
                 report,
-                stand_m: -lowest(&standing, design, Transform::IDENTITY),
+                stand_m: -lowest(&standing, design, catalog, Transform::IDENTITY),
                 body: root,
                 links: turns,
             })
@@ -530,7 +535,17 @@ fn start_rad(design: &JointedDesign, joint: &LinkJoint) -> f32 {
 }
 
 /// Lowest point of `link`, which is at `pose`, and everything on it, with bent joints.
-fn lowest(link: &Link, design: &JointedDesign, pose: Transform) -> f32 {
+fn lowest(link: &Link, design: &JointedDesign, catalog: &PartCatalog, pose: Transform) -> f32 {
+    let wheels = link.parts.iter().filter_map(|held| {
+        let Model::OmniWheel { diameter_m, .. } = catalog.parts.get(&held.part)?.model else {
+            return None;
+        };
+        let at = pose
+            * Transform::from_translation(held.position_m).with_rotation(held.rotation.normalize());
+        // Of a disc, whose middle is here.
+        let upright = (1.0 - at.up().y * at.up().y).max(0.0).sqrt();
+        Some(at.translation.y - diameter_m / 2.0 * upright)
+    });
     let corners = link.shapes.iter().flat_map(|s| {
         let at =
             pose * Transform::from_translation(s.position_m).with_rotation(s.rotation.normalize());
@@ -546,10 +561,14 @@ fn lowest(link: &Link, design: &JointedDesign, pose: Transform) -> f32 {
         lowest(
             child,
             design,
+            catalog,
             pose * child.pose() * Transform::from_rotation(bend),
         )
     });
-    corners.chain(children).fold(f32::INFINITY, f32::min)
+    corners
+        .chain(wheels)
+        .chain(children)
+        .fold(f32::INFINITY, f32::min)
 }
 
 fn body_def(
@@ -567,7 +586,7 @@ fn body_def(
             armature: 0.0,
             damping: 0.0,
             frictionloss: j.frictionloss_nm,
-            limits_rad: Some(j.limits_rad),
+            limits_rad: j.limits_rad,
             start_rad: start_rad(design, j),
         });
     let mut body = BodyDef::new(link.name.clone(), joint).at(link.pose());
@@ -633,9 +652,22 @@ fn body_def(
         let spec = spec.ok_or_else(|| format!("{name}: unknown part `{}`", held.part))?;
         let own = catalog.materials.get(&spec.material);
         let own = own.ok_or_else(|| format!("{}: unknown material", held.part))?;
-        let shape = Shape::Box(Vec3::from(spec.size_m));
         let pose =
             Transform::from_translation(held.position_m).with_rotation(held.rotation.normalize());
+        if let Some((geoms, rollers)) = omni_wheel(&name, spec, &catalog.materials) {
+            let placed = geoms.into_iter().map(|g| GeomDef {
+                pose: pose * g.pose,
+                ..g
+            });
+            body.geoms.extend(placed);
+            let placed = rollers.into_iter().map(|r| BodyDef {
+                pose: pose * r.pose,
+                ..r
+            });
+            body.children.extend(placed);
+            continue;
+        }
+        let shape = Shape::Box(Vec3::from(spec.size_m));
         let geom = GeomDef::new(name, shape, spec.mass_kg, own.clone()).at(pose);
         body.geoms.push(geom.colored(Color::srgb(0.2, 0.2, 0.22)));
     }
@@ -742,6 +774,7 @@ pub fn spawn_posed(
             peak_torque_nm: joint.peak_torque_nm.unwrap_or(joint.torque_limit_nm),
             peak_channel: Some(PEAK_CHANNEL),
             channel,
+            by_speed: joint.by_speed,
         };
         let drive = JointedBuild::drive(&joint.name);
         circuit

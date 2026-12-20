@@ -160,3 +160,49 @@ fn a_hand_has_to_fit_the_body() {
         "{report}"
     );
 }
+
+struct Turn;
+
+impl Program for Turn {
+    fn rate_hz(&self) -> f32 {
+        50.0
+    }
+
+    fn tick(&mut self, _: &ProgramIo) -> PolicyCommand {
+        let mut command = PolicyCommand::default();
+        command[0] = 2.0;
+        command
+    }
+}
+
+#[test]
+fn a_joint_turns_a_wheel_by_speed() {
+    let design = DESIGN.replace("can_id: 1,", "can_id: 1, by_speed: true,");
+    let wheel = r#"parts: [(part: "vex-omni-wheel-4in", position_m: (0, 0, 0))], shapes: [(position_m: (0, 0, 0)"#;
+    let body = BODY
+        .replace("limits_rad: (-1.5, 1.5), ", "")
+        .replace(
+            "position_m: (0, 0.1, 0), rotation: (0, 0, 0, 1),\n        joint",
+            "position_m: (0, 0.2, 0), rotation: (0, 0, 0, 1),\n        joint",
+        )
+        .replace("shapes: [(position_m: (0, 0.1, 0)", wheel)
+        .replace("length_m: 0.2", "length_m: 0.05");
+    let design = JointedDesign::from_ron(&design).unwrap();
+    let body = Link::from_ron(&body).unwrap();
+    let build = build_jointed(&design, &body, &Meshes::new(), &parts::catalog());
+    let build = build.unwrap_or_else(|r| panic!("{r}"));
+    let drive = build.netlist.part(&JointedBuild::drive("elbow")).unwrap().0;
+    let mut app = headless_app(0);
+    app.add_plugins(ArenaPlugin::default());
+    let robot = spawn_jointed(&mut app.world_mut().commands(), &build, default(), Turn);
+    app.finish();
+    app.cleanup();
+    for _ in 0..180 {
+        app.update();
+    }
+    let state = &app.world().get::<Circuit>(robot).unwrap().state;
+    let angle = state.joints[&drive].angle_rad;
+    assert!((5.8..7.0).contains(&angle), "{angle}");
+    let bodies = &app.world().get::<TreeBodies>(robot).unwrap().0;
+    assert!(bodies.contains_key("arm part 0 roller 11"));
+}
