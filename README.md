@@ -100,9 +100,9 @@ Building blocks for `engine::Controller`s, like the libraries real firmware uses
 
 ```toml
 [dependencies]
-framework = { git = "https://github.com/timroboticus/framework", tag = "v0.8.0" }
-engine = { git = "https://github.com/timroboticus/engine", tag = "v0.9.0" }
-parts = { git = "https://github.com/timroboticus/parts", tag = "v0.8.0" }  # real parts catalog
+framework = { git = "https://github.com/timroboticus/framework", tag = "v0.9.0" }
+engine = { git = "https://github.com/timroboticus/engine", tag = "v0.10.0" }
+parts = { git = "https://github.com/timroboticus/parts", tag = "v0.9.0" }  # real parts catalog
 bevy = { version = "0.20.1", default-features = false }
 ```
 
