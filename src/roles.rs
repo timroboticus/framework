@@ -323,9 +323,24 @@ pub fn check(design: &JointedDesign, body: &Link) -> Vec<String> {
             link_named("a finger", finger);
         }
     }
-    for (kind, count) in [("legs", roles.legs.len()), ("arms", roles.arms.len())] {
-        if count > 2 {
-            errors.push(format!("roles: at most two {kind}, left and right"));
+    let lengths = [
+        (
+            "legs",
+            roles
+                .legs
+                .iter()
+                .map(|l| l.joints.len())
+                .collect::<Vec<_>>(),
+        ),
+        ("arms", roles.arms.iter().map(|a| a.joints.len()).collect()),
+    ];
+    for (kind, counts) in lengths {
+        match counts[..] {
+            [left, right] if left != right => {
+                errors.push(format!("roles: the {kind} have {left} and {right} joints"));
+            }
+            [_, _, _, ..] => errors.push(format!("roles: at most two {kind}, left and right")),
+            _ => {}
         }
     }
     if let Some(camera) = roles.head.as_ref().and_then(|h| h.camera.as_ref())
