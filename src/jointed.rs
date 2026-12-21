@@ -108,6 +108,9 @@ pub struct DrivenJoint {
     /// The fastest that a program should turn it, like the speed setting of a servo.
     #[serde(default)]
     pub max_speed_rad_s: Option<f32>,
+    /// A slip clutch between its actuator and the joint, such as a clutch horn on a servo.
+    #[serde(default)]
+    pub clutch: Option<Clutch>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -180,6 +183,10 @@ pub struct LinkPart {
     pub position_m: Vec3,
     #[serde(default)]
     pub rotation: Quat,
+    /// Carried by the link rather than holding it together, such as a bearing: damage judges the link by its
+    /// shapes. A servo whose case the link is bolted to does hold it together.
+    #[serde(default)]
+    pub carried: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -339,6 +346,45 @@ impl JointedBuild {
             Some(actuator) => (&actuator.motor, actuator.gear_efficiency),
             None => (&self.design.servos[&joint.actuator].part, 1.0),
         }
+    }
+
+    /// Height of the lowest point of what collides, in a posture.
+    pub fn lowest(&self, posture: &Posture) -> f32 {
+        let (_, boxes) = self.boxes(posture);
+        boxes
+            .iter()
+            .flat_map(|b| b.corners().map(|c| c.y))
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    /// Whether, in a posture, a shape of one of `links` reaches into a shape of the robot's other links, other than
+    /// those that it is joined to. Shapes count as the boxes around them.
+    pub fn overlaps(&self, posture: &Posture, links: &[&str]) -> bool {
+        let (names, boxes) = self.boxes(posture);
+        let joined = |a: usize, b: usize| a == b || names[a].1 == Some(b) || names[b].1 == Some(a);
+        let ours = |b: &PosedBox| links.contains(&names[b.link].0.as_str());
+        boxes.iter().filter(|a| ours(a)).any(|a| {
+            boxes
+                .iter()
+                .any(|b| !joined(a.link, b.link) && !(ours(b) && b.link < a.link) && a.overlaps(b))
+        })
+    }
+
+    fn boxes(&self, posture: &Posture) -> (Vec<(String, Option<usize>)>, Vec<PosedBox>) {
+        let mut body = self.body.clone();
+        body.pose = posture.trunk;
+        let links = self
+            .design
+            .joints
+            .iter()
+            .map(|j| self.links[&j.name].as_str());
+        bend(
+            &mut body,
+            &links.zip(posture.angles_rad.iter().copied()).collect(),
+        );
+        let (mut names, mut boxes) = (Vec::new(), Vec::new());
+        posed_boxes(&body, (Transform::IDENTITY, None), &mut names, &mut boxes);
+        (names, boxes)
     }
 
     /// Name of the drive of a joint, for [`ProgramIo::joint`](engine::prelude::ProgramIo::joint).
@@ -730,7 +776,8 @@ fn body_def(
             continue;
         }
         let shape = Shape::Box(Vec3::from(spec.size_m));
-        let geom = GeomDef::new(name, shape, spec.mass_kg, own.clone()).at(pose);
+        let mut geom = GeomDef::new(name, shape, spec.mass_kg, own.clone()).at(pose);
+        geom.carried = held.carried;
         body.geoms.push(geom.colored(Color::srgb(0.2, 0.2, 0.22)));
     }
     for child in &link.children {
@@ -798,6 +845,90 @@ pub struct Posture {
     pub angles_rad: Vec<f32>,
 }
 
+/// A box around a shape that collides, in the world: its pose (with the middle of the box) and half its size.
+struct PosedBox {
+    link: usize,
+    pose: Transform,
+    half: Vec3,
+}
+
+impl PosedBox {
+    fn corners(&self) -> impl Iterator<Item = Vec3> + '_ {
+        (0..8).map(|i: u32| {
+            let sign = |bit: u32| if i & bit == 0 { -1.0 } else { 1.0 };
+            self.pose
+                .transform_point(Vec3::new(sign(1), sign(2), sign(4)) * self.half)
+        })
+    }
+
+    fn axes(&self) -> [Vec3; 3] {
+        let r = self.pose.rotation;
+        [r * Vec3::X, r * Vec3::Y, r * Vec3::Z]
+    }
+
+    /// Separating axis test of two boxes.
+    fn overlaps(&self, other: &PosedBox) -> bool {
+        let (a, b) = (self.axes(), other.axes());
+        let mut axes = a.to_vec();
+        axes.extend(b);
+        for u in a {
+            for v in b {
+                let cross = u.cross(v);
+                if cross.length_squared() > 1e-8 {
+                    axes.push(cross.normalize());
+                }
+            }
+        }
+        let between = other.pose.translation - self.pose.translation;
+        let reach = |half: Vec3, own: &[Vec3; 3], axis: Vec3| {
+            half.x * own[0].dot(axis).abs()
+                + half.y * own[1].dot(axis).abs()
+                + half.z * own[2].dot(axis).abs()
+        };
+        axes.into_iter().all(|axis| {
+            between.dot(axis).abs() <= reach(self.half, &a, axis) + reach(other.half, &b, axis)
+        })
+    }
+}
+
+/// Boxes around what collides in `body` and its children, bent as their joints start, under `parent`, with the
+/// links' names and their parents' places in `links`.
+fn posed_boxes(
+    body: &BodyDef,
+    parent: (Transform, Option<usize>),
+    links: &mut Vec<(String, Option<usize>)>,
+    boxes: &mut Vec<PosedBox>,
+) {
+    let mut at = parent.0 * body.pose;
+    if let JointDef::Hinge {
+        axis, start_rad, ..
+    } = body.joint
+    {
+        at = at * Transform::from_rotation(Quat::from_axis_angle(axis.normalize(), start_rad));
+    }
+    let link = links.len();
+    links.push((body.name.clone(), parent.1));
+    for geom in body.geoms.iter().filter(|g| g.collides) {
+        let pose = at * geom.pose;
+        let (middle, half) = match &geom.shape {
+            Shape::Box(size) => (Vec3::ZERO, *size / 2.0),
+            Shape::Sphere(r) => (Vec3::ZERO, Vec3::splat(*r)),
+            Shape::Cylinder { radius, length } => {
+                (Vec3::ZERO, Vec3::new(*radius, length / 2.0, *radius))
+            }
+            Shape::Mesh(mesh) => {
+                let (low, high) = mesh.bounds();
+                ((low + high) / 2.0, (high - low) / 2.0)
+            }
+        };
+        let pose = pose * Transform::from_translation(middle);
+        boxes.push(PosedBox { link, pose, half });
+    }
+    for child in &body.children {
+        posed_boxes(child, (at, Some(link)), links, boxes);
+    }
+}
+
 fn bend(body: &mut BodyDef, angles: &BTreeMap<&str, f32>) {
     if let (JointDef::Hinge { start_rad, .. }, Some(angle)) =
         (&mut body.joint, angles.get(body.name.as_str()))
@@ -838,6 +969,7 @@ pub fn spawn_posed(
             peak_channel: Some(PEAK_CHANNEL),
             channel,
             by_speed: joint.by_speed,
+            clutch: joint.clutch,
         };
         let drive = JointedBuild::drive(&joint.name);
         circuit

@@ -58,19 +58,23 @@ For a body that somebody designed, with a drive on every joint and a program on 
   its joints at `start_rad`, running an engine `Program`. Number *i* of its command is the angle of joint *i*.
   While number `PEAK_CHANNEL` (the last) is above 0, joints may use their `peak_torque_nm`.
 - `spawn_posed(&mut Commands, &JointedBuild, &Posture { trunk, angles_rad }, program) -> Entity`: the same in any
-  pose, such as falling.
+  pose, such as falling. `JointedBuild::lowest(&Posture)` is the height of its lowest point that collides in that
+  pose, to start it clear of the floor.
 - `servos` are kinds of servos (`part`, `wires` from the electronics to its pins), which a joint names like an
   actuator. Only the part `"{joint} drive"` is added, on the bus and with the number of the joint.
 - `additions`: `(on: LINK, link: Link)`, what you built onto the body, such as a head. A link without
   `inertial` weighs what its `parts` (from the catalog: `part`, `position_m`, `rotation`) and its shapes weigh
-  that are `made_of` a material, where `fill` is the share of a shape that is not hollow.
+  that are `made_of` a material, where `fill` is the share of a shape that is not hollow. A part with `carried: true`,
+  such as a bearing, is carried by the link rather than holding it together: damage judges the link by its other
+  shapes (engine's `GeomDef.carried`).
 - `bolted: true` fixes the first link to what it stands on, for an arm on a table. `hand` (`Hand`) describes two fingers:
   the `joint` that opens them towards its upper limit (the last of the design), the place between them (`link`, `at_m`),
   which way they point (`points`) and close (`across`), and the links of both `fingers`. Shapes with `grips: true` hold
   things without creeping (engine's `GeomDef.grips`). `pad_m: 0.004` makes a shape a finger pad that touches in a patch of that
   radius (engine's `GeomDef.pad`): its own material's friction counts alone, and it doesn't creep at all.
   `touches_parent: true` on shapes of a link and of its parent lets them touch, such as a finger that closes on a fixed one.
-  `max_speed_rad_s` of a joint is for programs, which have to keep to it.
+  `max_speed_rad_s` of a joint is for programs, which have to keep to it. `clutch: (slip_nm, life_turns)` puts a slip
+  clutch between a joint's actuator and the joint (engine's `Clutch`).
 - A wheel is a joint without limits whose `DrivenJoint` has `by_speed: true`: its number of the command is a speed in rad/s. An
   `OmniWheel` among the `parts` of a link brings its rollers, and turns about the local Y axis.
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds

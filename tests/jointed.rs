@@ -231,3 +231,38 @@ fn a_joint_turns_a_wheel_by_speed() {
     let bodies = &app.world().get::<TreeBodies>(robot).unwrap().0;
     assert!(bodies.contains_key("arm part 0 roller 11"));
 }
+
+#[test]
+fn the_lowest_point_of_a_posture() {
+    let build = build(DESIGN).unwrap_or_else(|r| panic!("{r}"));
+    let lowest = |angle: f32| {
+        let trunk = Transform::from_xyz(0.0, 1.0, 0.0);
+        build.lowest(&Posture {
+            trunk,
+            angles_rad: vec![angle],
+        })
+    };
+    assert!(
+        (lowest(0.0) - 0.95).abs() < 1e-4,
+        "its foot: {}",
+        lowest(0.0)
+    );
+    // Turned down, the arm and its camera reach below the foot.
+    assert!(
+        lowest(std::f32::consts::PI) < 0.9,
+        "{}",
+        lowest(std::f32::consts::PI)
+    );
+}
+
+#[test]
+fn a_link_does_not_overlap_the_one_it_is_joined_to() {
+    let build = build(DESIGN).unwrap_or_else(|r| panic!("{r}"));
+    let posture = |angle: f32| Posture {
+        trunk: Transform::from_xyz(0.0, 1.0, 0.0),
+        angles_rad: vec![angle],
+    };
+    assert!(!build.overlaps(&posture(0.0), &["arm"]));
+    // Turned through its foot.
+    assert!(!build.overlaps(&posture(std::f32::consts::PI), &["arm"]));
+}
