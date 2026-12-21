@@ -71,7 +71,8 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `roles` (`framework::roles::Roles`) say what the parts are for, so that programs and training find them by role and
   never by name (ADR 0035):
   - `legs` and `arms`, left first: the `joints` of each, from the body out. A leg has its `foot`, the link whose shapes
-    are the sole, and may have a `knee`, the link it kneels on. An arm may have a `hand` (`Hand`): the `joint` that
+    are the sole, and may have a `knee`, the link it kneels on. `bends` are its joints that bend it ahead and back at the
+    hip, the knee and the ankle, which have to turn about an axis across the robot. An arm may have a `hand` (`Hand`): the `joint` that
     opens it towards its upper limit, the place between the fingers (`link`, `at_m`), which way they point (`points`)
     and close (`across`), both `fingers` (fixed, then moving) and, for a jaw that turns towards a fixed one, its
     `width` (`Width`): between the faces of the pads at angle a, `pad_m.0` sin(a) + `pad_m.1` cos(a) + `face_m`.

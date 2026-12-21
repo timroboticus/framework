@@ -36,6 +36,9 @@ pub struct Leg {
     /// The link that it kneels on.
     #[serde(default)]
     pub knee: Option<String>,
+    /// The joints among `joints` that bend it ahead and back, at the hip, the knee and the ankle.
+    #[serde(default)]
+    pub bends: Option<[String; 3]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -308,6 +311,15 @@ pub fn check(design: &JointedDesign, body: &Link) -> Vec<String> {
             errors.push(format!("roles: joint `{joint}` has two roles"));
         }
     }
+    for leg in &roles.legs {
+        for bend in leg.bends.iter().flatten() {
+            if !leg.joints.contains(bend) {
+                errors.push(format!(
+                    "roles: `{bend}` bends a leg but isn't one of its joints"
+                ));
+            }
+        }
+    }
     let mut link_named = |what: &str, name: &str| {
         if !links.contains(name) {
             errors.push(format!("roles: the body has no link `{name}` for {what}"));
@@ -417,6 +429,14 @@ pub fn check(design: &JointedDesign, body: &Link) -> Vec<String> {
         let link = body_find_joint(body, joint)?;
         at_start.get(&link)?.1
     };
+    for bend in roles.legs.iter().flat_map(|l| l.bends.iter().flatten()) {
+        // Across the robot, as it starts.
+        if axis_of(bend).is_some_and(|a| a.x.abs() < 0.9) {
+            errors.push(format!(
+                "roles: `{bend}` doesn't turn about an axis across the robot"
+            ));
+        }
+    }
     for (left, right) in roles.mirrors() {
         // A turn seen in a mirror across x keeps its x part and reverses the rest.
         if let (Some(l), Some(r)) = (axis_of(&left), axis_of(&right))
