@@ -169,17 +169,76 @@ fn a_bolted_foot_stays_in_place() {
     assert!(circuit.state.joints[&drive].angle_rad.abs() < 0.05);
 }
 
+const GRIPPER: &str = r#"(
+    name: "palm", position_m: (0, 0, 0), rotation: (0, 0, 0, 1),
+    inertial: (mass_kg: 0.3, center_m: (0, 0, 0), inertia_kg_m2: (1e-3, 1e-3, 1e-3, 0, 0, 0)),
+    shapes: [(position_m: (0, 0, 0), shape: Box((0.06, 0.02, 0.04))),
+        (position_m: (0, 0.05, 0), shape: Box((0.004, 0.04, 0.02)), pad_m: 0.004)],
+    children: [(
+        name: "jaw", position_m: (0, 0, 0), rotation: (0, 0, 0, 1),
+        joint: (name: "grip", axis: (0, 0, -1), limits_rad: (-0.4, 0.5), frictionloss_nm: 0.01),
+        inertial: (mass_kg: 0.02, center_m: (0.03, 0.05, 0), inertia_kg_m2: (1e-5, 1e-5, 1e-5, 0, 0, 0)),
+        shapes: [(position_m: (0, 0, 0.03), shape: Box((0.02, 0.02, 0.02))),
+            (position_m: (0.03, 0.05, 0), shape: Box((0.004, 0.04, 0.02)), pad_m: 0.004)],
+    )],
+)"#;
+
+fn gripper(roles: &str) -> Result<JointedBuild, Report> {
+    let design = DESIGN
+        .replace(r#"name: "elbow""#, r#"name: "grip""#)
+        .replace("mounts: [", &format!("roles: {roles}, mounts: ["))
+        .replace(r#"link: "arm""#, r#"link: "palm""#);
+    let design = JointedDesign::from_ron(&design).unwrap();
+    let body = Link::from_ron(GRIPPER).unwrap();
+    build_jointed(&design, &body, &Meshes::new(), &parts::catalog())
+}
+
+const HAND: &str = r#"(arms: [(joints: [], hand: (joint: "grip", link: "palm", at_m: (0, 0.05, 0),
+    points: (0, 1, 0), across: (1, 0, 0), fingers: ("palm", "jaw"), width: WIDTH))])"#;
+
 #[test]
 fn a_hand_has_to_fit_the_body() {
-    let hand = r#"hand: (joint: "wrist", link: "palm", at_m: (0, 0, 0), points: (0, 1, 0), across: (1, 0, 0),
-        fingers: ("arm", "arm")), mounts:"#;
-    let report = build(&DESIGN.replace("mounts:", hand))
-        .unwrap_err()
-        .to_string();
+    let report = build(&DESIGN.replace(
+        "mounts: [",
+        r#"roles: (arms: [(joints: ["wrist"], hand: (joint: "elbow", link: "palm", at_m: (0, 0, 0),
+            points: (0, 1, 0), across: (1, 0, 0), fingers: ("arm", "arm")))]), mounts: ["#,
+    ))
+    .unwrap_err()
+    .to_string();
     assert!(
-        report.contains("`wrist` has to be last") && report.contains("no link `palm`"),
+        report.contains("no driven joint `wrist`") && report.contains("no link `palm`"),
         "{report}"
     );
+}
+
+#[test]
+fn a_hand_closes_its_pads_and_is_as_wide_as_it_says() {
+    let right = "Some((pad_m: (0.05, 0.03), face_m: -0.004))";
+    gripper(&HAND.replace("WIDTH", right)).unwrap();
+    let wrong = "Some((pad_m: (0.05, 0.03), face_m: 0.02))";
+    let report = gripper(&HAND.replace("WIDTH", wrong))
+        .unwrap_err()
+        .to_string();
+    assert!(report.contains("its width says"), "{report}");
+    let report = gripper(
+        &HAND
+            .replace("WIDTH", "None")
+            .replace(r#""jaw")"#, r#""palm")"#),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(report.contains("doesn't open"), "{report}");
+}
+
+#[test]
+fn feet_have_to_be_what_it_stands_on() {
+    let roles = r#"roles: (legs: [(joints: ["elbow"], foot: "arm")]), mounts: ["#;
+    let report = build(&DESIGN.replace("mounts: [", roles))
+        .unwrap_err()
+        .to_string();
+    assert!(report.contains("its feet are"), "{report}");
+    let roles = r#"roles: (legs: [(joints: ["elbow"], foot: "foot")]), mounts: ["#;
+    build(&DESIGN.replace("mounts: [", roles)).unwrap();
 }
 
 struct Turn;

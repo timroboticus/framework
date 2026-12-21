@@ -4,6 +4,7 @@
 pub mod firmware;
 pub mod jointed;
 pub mod robot;
+pub mod roles;
 mod support;
 
 pub mod prelude {
@@ -12,11 +13,11 @@ pub mod prelude {
         PlayerControlled, PolicyDrive, RadioDrive, STEER, THROTTLE,
     };
     pub use crate::jointed::{
-        Actuator, Addition, DrivenJoint, Hand, JointedBuild, JointedDesign, Link, Meshes,
-        PEAK_CHANNEL, Place, Posture, SensorMount, Servo, build_jointed, build_plain,
-        spawn_jointed, spawn_posed,
+        Actuator, Addition, DrivenJoint, JointedBuild, JointedDesign, Link, Meshes, PEAK_CHANNEL,
+        Place, Posture, SensorMount, Servo, build_jointed, build_plain, spawn_jointed, spawn_posed,
     };
     pub use crate::robot::{
         BaseDesign, Mount, RobotBuild, RobotDesign, WheelBase, build_robot, spawn_robot,
     };
+    pub use crate::roles::{Arm, Hand, Head, Leg, Roles, Width};
 }

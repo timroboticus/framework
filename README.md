@@ -67,9 +67,23 @@ For a body that somebody designed, with a drive on every joint and a program on 
   that are `made_of` a material, where `fill` is the share of a shape that is not hollow. A part with `carried: true`,
   such as a bearing, is carried by the link rather than holding it together: damage judges the link by its other
   shapes (engine's `GeomDef.carried`).
-- `bolted: true` fixes the first link to what it stands on, for an arm on a table. `hand` (`Hand`) describes two fingers:
-  the `joint` that opens them towards its upper limit (the last of the design), the place between them (`link`, `at_m`),
-  which way they point (`points`) and close (`across`), and the links of both `fingers`. Shapes with `grips: true` hold
+- `bolted: true` fixes the first link to what it stands on, for an arm on a table.
+- `roles` (`framework::roles::Roles`) say what the parts are for, so that programs and training find them by role and
+  never by name (ADR 0035):
+  - `legs` and `arms`, left first: the `joints` of each, from the body out. A leg has its `foot`, the link whose shapes
+    are the sole, and may have a `knee`, the link with its knee pad. An arm may have a `hand` (`Hand`): the `joint` that
+    opens it towards its upper limit, the place between the fingers (`link`, `at_m`), which way they point (`points`)
+    and close (`across`), both `fingers` (fixed, then moving) and, for a jaw that turns towards a fixed one, its
+    `width` (`Width`): between the faces of the pads at angle a, `pad_m.0` sin(a) + `pad_m.1` cos(a) + `face_m`.
+  - `head`: the joints that turn it (`pan`, left; `tilt`, up) and the mounted `camera`.
+  - `roles::pads(body, finger)` are a finger's shapes that grip, with those of links welded to it, and
+    `roles::shapes(body, link)` all of a link's; `roles::shape_name` is what the engine calls a shape.
+    `Roles::mirrors()` pairs each joint of a left limb with the right one's.
+  - Building the robot checks them, and fails if: something named isn't there, a joint has two roles, a foot has no
+    shapes, a knee or finger no pad, a hand closed leaves its pads over 1 cm apart or doesn't open, its `width` is
+    over 5 mm from what its body measures, the joints of a pair don't turn about mirrored axes, or, standing as it
+    starts, its feet aren't its lowest shapes.
+- Shapes with `grips: true` hold
   things without creeping (engine's `GeomDef.grips`). `pad_m: 0.004` makes a shape a finger pad that touches in a patch of that
   radius (engine's `GeomDef.pad`): its own material's friction counts alone, and it doesn't creep at all.
   `touches_parent: true` on shapes of a link and of its parent lets them touch, such as a finger that closes on a fixed one.

@@ -1,5 +1,6 @@
 //! Robots with limbs: a body that others designed, and a drive for every joint.
 
+use crate::roles::Roles;
 use crate::support::floating_joints;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,25 +38,9 @@ pub struct JointedDesign {
     /// Its first link is bolted to what it stands on.
     #[serde(default)]
     pub bolted: bool,
+    /// What its parts are for: see [`crate::roles`].
     #[serde(default)]
-    pub hand: Option<Hand>,
-}
-
-/// Two fingers that hold things.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Hand {
-    /// Opens towards its upper limit. Has to be the last joint of the design.
-    pub joint: String,
-    /// Link that the place between the fingers belongs to.
-    pub link: String,
-    /// Middle of a small thing in its grip, in that link's frame.
-    pub at_m: Vec3,
-    /// Out of the hand, in that link's frame.
-    pub points: Vec3,
-    /// From one finger to the other, in that link's frame.
-    pub across: Vec3,
-    /// Links whose shapes, with those of links welded to them, touch what it holds.
-    pub fingers: [String; 2],
+    pub roles: Roles,
 }
 
 /// A motor with gears, an encoder on its shaft and a drive.
@@ -253,7 +238,7 @@ pub enum Solid {
 }
 
 impl Solid {
-    fn corners(self) -> Vec<Vec3> {
+    pub(crate) fn corners(self) -> Vec<Vec3> {
         match self {
             Solid::Box(size) => (0..8)
                 .map(|i| {
@@ -545,16 +530,7 @@ fn assemble(
             errors.push(format!("the body has no link `{}`", mount.link));
         }
     }
-    if let Some(hand) = &design.hand {
-        if design.joints.last().is_none_or(|j| j.name != hand.joint) {
-            errors.push(format!("the hand's joint `{}` has to be last", hand.joint));
-        }
-        for link in hand.fingers.iter().chain([&hand.link]) {
-            if !links.contains(link) {
-                errors.push(format!("the body has no link `{link}` for the hand"));
-            }
-        }
-    }
+    errors.extend(crate::roles::check(design, body));
     let material = catalog.materials.get(&design.material);
     if material.is_none() {
         errors.push(format!("unknown material `{}`", design.material));
