@@ -219,6 +219,9 @@ pub struct LinkShape {
     /// alone.
     #[serde(default)]
     pub pad_m: Option<f32>,
+    /// Also touches the shapes of the parent link that say so, see [`GeomDef::touches_parent`].
+    #[serde(default)]
+    pub touches_parent: bool,
     /// False for what is inside the cover of another link. It still holds joints.
     #[serde(default = "yes")]
     pub collides: bool,
@@ -700,6 +703,7 @@ fn body_def(
         let mut geom = geom.at(pose);
         geom.grips = s.grips;
         geom.pad = s.pad_m.map(|patch_radius_m| Pad { patch_radius_m });
+        geom.touches_parent = s.touches_parent;
         geom.collides = s.collides;
         geom.hidden = hidden;
         body.geoms.push(geom);
