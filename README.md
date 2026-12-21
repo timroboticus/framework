@@ -67,7 +67,8 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `bolted: true` fixes the first link to what it stands on, for an arm on a table. `hand` (`Hand`) describes two fingers:
   the `joint` that opens them towards its upper limit (the last of the design), the place between them (`link`, `at_m`),
   which way they point (`points`) and close (`across`), and the links of both `fingers`. Shapes with `grips: true` hold
-  things without creeping (engine's `GeomDef.grips`). `max_speed_rad_s` of a joint is for programs, which have to keep to it.
+  things without creeping (engine's `GeomDef.grips`). `pad_m: 0.004` makes a shape a finger pad that touches in a patch of that
+  radius (engine's `GeomDef.pad`): its own material's friction counts alone, and it doesn't creep at all. `max_speed_rad_s` of a joint is for programs, which have to keep to it.
 - A wheel is a joint without limits whose `DrivenJoint` has `by_speed: true`: its number of the command is a speed in rad/s. An
   `OmniWheel` among the `parts` of a link brings its rollers, and turns about the local Y axis.
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds

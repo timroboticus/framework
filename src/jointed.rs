@@ -215,6 +215,10 @@ pub struct LinkShape {
     /// For fingers, see [`GeomDef::grips`].
     #[serde(default)]
     pub grips: bool,
+    /// A finger pad that touches in a patch of this radius, see [`GeomDef::pad`]. Its material's friction counts
+    /// alone.
+    #[serde(default)]
+    pub pad_m: Option<f32>,
     /// False for what is inside the cover of another link. It still holds joints.
     #[serde(default = "yes")]
     pub collides: bool,
@@ -695,6 +699,7 @@ fn body_def(
         };
         let mut geom = geom.at(pose);
         geom.grips = s.grips;
+        geom.pad = s.pad_m.map(|patch_radius_m| Pad { patch_radius_m });
         geom.collides = s.collides;
         geom.hidden = hidden;
         body.geoms.push(geom);
