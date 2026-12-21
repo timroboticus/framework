@@ -19,5 +19,5 @@ pub mod prelude {
     pub use crate::robot::{
         BaseDesign, Mount, RobotBuild, RobotDesign, WheelBase, build_robot, spawn_robot,
     };
-    pub use crate::roles::{Arm, Hand, Head, Leg, Roles, Width};
+    pub use crate::roles::{Hand, Roles, Width};
 }

@@ -309,6 +309,8 @@ pub struct JointedBuild {
     /// Warnings from validation.
     pub report: Report,
     body: BodyDef,
+    /// As the design describes it, with its additions.
+    links_body: Link,
     /// The link that each joint turns.
     links: BTreeMap<String, String>,
     /// Height of the body's origin above the ground when it stands with its joints at the start.
@@ -318,6 +320,11 @@ pub struct JointedBuild {
 impl JointedBuild {
     pub fn total_mass(&self) -> f32 {
         self.body.total_mass()
+    }
+
+    /// The body with its additions, as the design describes it: for [`crate::roles`].
+    pub fn links(&self) -> &Link {
+        &self.links_body
     }
 
     /// The link that a joint of the design turns.
@@ -571,6 +578,7 @@ fn assemble(
                 report,
                 stand_m: -lowest(&standing, design, catalog, Transform::IDENTITY),
                 body: root,
+                links_body: body.clone(),
                 links: turns,
             })
         }

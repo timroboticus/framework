@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::jointed::{JointedDesign, Link, LinkShape};
 
-/// Under this, closed, a hand's pads touch what they hold.
+/// Under this, closed, the nearest points of a hand's pads touch.
 const CLOSED_M: f32 = 0.01;
 /// How far a hand's [`Width`] may be from what its body measures.
 const WIDTH_M: f32 = 0.005;
@@ -145,7 +145,7 @@ impl Roles {
 /// The shapes of `finger` and the links welded to it that grip.
 pub fn pads(body: &Link, finger: &str) -> Vec<ShapeRef> {
     fn welded(link: &Link, found: &mut Vec<ShapeRef>) {
-        let grips = |s: &LinkShape| s.grips || s.pad_m.is_some();
+        let grips = |s: &LinkShape| s.collides && (s.grips || s.pad_m.is_some());
         found.extend(
             link.shapes
                 .iter()
@@ -164,10 +164,11 @@ pub fn pads(body: &Link, finger: &str) -> Vec<ShapeRef> {
     found
 }
 
-/// The shapes of `link` and the links welded to it.
+/// The shapes of `link` and the links welded to it that collide.
 pub fn shapes(body: &Link, link: &str) -> Vec<ShapeRef> {
     fn welded(link: &Link, found: &mut Vec<ShapeRef>) {
-        found.extend((0..link.shapes.len()).map(|i| (link.name.clone(), i)));
+        let colliding = link.shapes.iter().enumerate().filter(|(_, s)| s.collides);
+        found.extend(colliding.map(|(i, _)| (link.name.clone(), i)));
         for child in link.children.iter().filter(|c| c.joint.is_none()) {
             welded(child, found);
         }
@@ -261,27 +262,28 @@ impl Posed {
     }
 }
 
-/// From the face of the fixed pads to the middle of the face of the moving ones, across the fixed pads: the
-/// least, of any two.
+/// From the face of the fixed pads, across them, to the nearest point of the moving ones and to the middle of their
+/// face: the least, of any two.
 fn gap_m(
     body: &Link,
     links: &BTreeMap<String, (Transform, Option<Vec3>)>,
     hand: &[Vec<ShapeRef>; 2],
-) -> f32 {
+) -> (f32, f32) {
     let [fixed, moving] = hand.clone().map(|pads| {
         pads.iter()
             .filter_map(|p| posed(body, links, p))
             .collect::<Vec<_>>()
     });
-    let mut least = f32::INFINITY;
+    let (mut nearest, mut middle) = (f32::INFINITY, f32::INFINITY);
     for a in &fixed {
         let (across, half) = a.thin();
         for b in &moving {
-            let between = b.pose.translation - a.pose.translation;
-            least = least.min(between.dot(across).abs() - half - b.thin().1);
+            let apart = (b.pose.translation - a.pose.translation).dot(across).abs() - half;
+            nearest = nearest.min(apart - b.reach(across));
+            middle = middle.min(apart - b.thin().1);
         }
     }
-    least
+    (nearest, middle)
 }
 
 /// What is wrong with the roles of `design`, whose body with its additions is `body`.
@@ -381,18 +383,18 @@ pub fn check(design: &JointedDesign, body: &Link) -> Vec<String> {
             let angles = BTreeMap::from([(hand.joint.clone(), angle)]);
             gap_m(body, &poses(body, &angles), &found)
         };
-        let (shut, wide) = (at(*closed), at(*open));
+        let ((shut, shut_middle), (_, wide)) = (at(*closed), at(*open));
         if shut > CLOSED_M {
             errors.push(format!(
                 "roles: hand `{}` closed leaves its pads {shut:.3} m apart",
                 hand.joint
             ));
         }
-        if wide < shut + CLOSED_M {
+        if wide < shut_middle + CLOSED_M {
             errors.push(format!("roles: hand `{}` doesn't open", hand.joint));
         }
         if let Some(width) = hand.width {
-            for (angle, measured) in [(*closed, shut), (*open, wide)] {
+            for (angle, measured) in [(*closed, shut_middle), (*open, wide)] {
                 let said = width.width_m(angle);
                 if (said - measured.max(0.0)).abs() > WIDTH_M && !(angle == *closed && said <= 0.0)
                 {
