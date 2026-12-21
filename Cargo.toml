@@ -1,12 +1,12 @@
 [package]
 name = "framework"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false }
-engine = { git = "https://github.com/timroboticus/engine", tag = "v0.11.0" }
+engine = { git = "https://github.com/timroboticus/engine", tag = "v0.12.0" }
 ron = "0.12"
 serde = { version = "1", features = ["derive"] }
 
@@ -27,4 +27,4 @@ codegen-units = 1
 lto = "thin"
 
 [dev-dependencies]
-parts = { git = "https://github.com/timroboticus/parts", tag = "v0.10.0" }
+parts = { git = "https://github.com/timroboticus/parts", tag = "v0.11.0" }
