@@ -33,7 +33,7 @@ pub struct Leg {
     pub joints: Vec<String>,
     /// The link whose shapes are the sole.
     pub foot: String,
-    /// The link with the knee's pad.
+    /// The link that it kneels on.
     #[serde(default)]
     pub knee: Option<String>,
 }
@@ -344,9 +344,9 @@ pub fn check(design: &JointedDesign, body: &Link) -> Vec<String> {
             errors.push(format!("roles: foot `{}` has no shapes", leg.foot));
         }
         if let Some(knee) = &leg.knee
-            && pads(body, knee).is_empty()
+            && shapes(body, knee).is_empty()
         {
-            errors.push(format!("roles: knee `{knee}` has no pad"));
+            errors.push(format!("roles: knee `{knee}` has no shapes"));
         }
     }
     for hand in roles.arms.iter().filter_map(|a| a.hand.as_ref()) {

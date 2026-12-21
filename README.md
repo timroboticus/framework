@@ -71,7 +71,7 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `roles` (`framework::roles::Roles`) say what the parts are for, so that programs and training find them by role and
   never by name (ADR 0035):
   - `legs` and `arms`, left first: the `joints` of each, from the body out. A leg has its `foot`, the link whose shapes
-    are the sole, and may have a `knee`, the link with its knee pad. An arm may have a `hand` (`Hand`): the `joint` that
+    are the sole, and may have a `knee`, the link it kneels on. An arm may have a `hand` (`Hand`): the `joint` that
     opens it towards its upper limit, the place between the fingers (`link`, `at_m`), which way they point (`points`)
     and close (`across`), both `fingers` (fixed, then moving) and, for a jaw that turns towards a fixed one, its
     `width` (`Width`): between the faces of the pads at angle a, `pad_m.0` sin(a) + `pad_m.1` cos(a) + `face_m`.
@@ -79,8 +79,8 @@ For a body that somebody designed, with a drive on every joint and a program on 
   - `roles::pads(body, finger)` are a finger's shapes that grip, with those of links welded to it, and
     `roles::shapes(body, link)` all of a link's; `roles::shape_name` is what the engine calls a shape.
     `Roles::mirrors()` pairs each joint of a left limb with the right one's.
-  - Building the robot checks them, and fails if: something named isn't there, a joint has two roles, a foot has no
-    shapes, a knee or finger no pad, a hand closed leaves its pads over 1 cm apart or doesn't open, its `width` is
+  - Building the robot checks them, and fails if: something named isn't there, a joint has two roles, a foot or knee has no
+    shapes, a finger no pad, a hand closed leaves its pads over 1 cm apart or doesn't open, its `width` is
     over 5 mm from what its body measures, the joints of a pair don't turn about mirrored axes, or, standing as it
     starts, its feet aren't its lowest shapes.
 - Shapes with `grips: true` hold
