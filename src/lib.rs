@@ -6,6 +6,7 @@ pub mod firmware;
 pub mod jointed;
 pub mod robot;
 pub mod roles;
+pub mod spread;
 mod support;
 pub mod variants;
 
@@ -22,4 +23,5 @@ pub mod prelude {
         BaseDesign, Mount, RobotBuild, RobotDesign, WheelBase, build_robot, spawn_robot,
     };
     pub use crate::roles::{Hand, Roles, Width};
+    pub use crate::spread::{BuildSpread, JointSpread, ShapeSpread};
 }

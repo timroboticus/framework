@@ -68,6 +68,10 @@ For a body that somebody designed, with a drive on every joint and a program on 
   such as a bearing, is carried by the link rather than holding it together: damage judges the link by its other
   shapes (engine's `GeomDef.carried`).
 - `bolted: true` fixes the first link to what it stands on, for an arm on a table.
+- `JointedBuild::spread() -> BuildSpread` (ADR 0039): how much robots of this build differ, as engine's `Spread` of 1 draws
+  them, by the names that its MJCF gives: `shapes` (`ShapeSpread { friction, mass_kg }`, low and high, by `link/shape`),
+  `bodies` (mass, low and high) and `joints` (`JointSpread { strength, friction, zero_offset_rad }`, by the link that a
+  joint turns: factors on its torque per current and its motor's friction, and how far off its zero may be).
 - `roles` (`framework::roles::Roles`) say what the parts are for, so that programs and training find them by role and
   never by name (ADR 0035):
   - `legs` and `arms`, left first: the `joints` of each, from the body out. A leg has its `foot`, the link whose shapes

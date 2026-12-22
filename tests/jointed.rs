@@ -325,3 +325,25 @@ fn a_link_does_not_overlap_the_one_it_is_joined_to() {
     // Turned through its foot.
     assert!(!build.overlaps(&posture(std::f32::consts::PI), &["arm"]));
 }
+
+#[test]
+fn the_spread_of_a_build_comes_from_its_parts_and_materials() {
+    let build = build(DESIGN).unwrap_or_else(|r| panic!("{r}"));
+    let spread = build.spread();
+    let catalog = parts::catalog();
+    let pla = &catalog.materials["pla"];
+    assert_eq!(
+        spread.shapes["foot/foot shape 0"].friction,
+        pla.friction_range()
+    );
+    let (low, high) = spread.bodies["foot"];
+    let share = pla.density_tolerance();
+    assert!((low - 3.0 * (1.0 - share)).abs() < 1e-5 && (high - 3.0 * (1.0 + share)).abs() < 1e-5);
+    let motor = catalog.parts["mad-m6c12-150kv"].tolerance();
+    let drive = catalog.parts["b-g431b-esc1"].tolerance();
+    let elbow = spread.joints["arm"];
+    assert_eq!(elbow.zero_offset_rad, drive.zero_offset_rad);
+    let weakest = (1.0 - motor.torque_constant) * (1.0 - drive.gear_efficiency);
+    assert!((elbow.strength.0 - weakest).abs() < 1e-6, "{elbow:?}");
+    assert!(elbow.strength.1 >= 1.0 && elbow.friction.0 <= 1.0 && elbow.friction.1 >= 1.0);
+}
