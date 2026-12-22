@@ -308,7 +308,7 @@ pub struct JointedBuild {
     pub netlist: Netlist,
     /// Warnings from validation.
     pub report: Report,
-    body: BodyDef,
+    pub(crate) body: BodyDef,
     /// As the design describes it, with its additions.
     links_body: Link,
     /// The link that each joint turns.
