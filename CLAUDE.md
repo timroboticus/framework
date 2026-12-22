@@ -8,9 +8,9 @@ This module follows the root `CLAUDE.md` (outside-in rule, conventions). Rules h
 
 ## Commands
 
-- `task check`: must pass before every commit (fmt, clippy `-D warnings`, tests).
-- `task fmt`: format.
-- `task rover -- --controller keyboard|avoid --seed N`: the parts-built rover.
+- `go-task check`: must pass before every commit (fmt, clippy `-D warnings`, tests).
+- `go-task fmt`: format.
+- `go-task rover -- --controller keyboard|avoid --seed N`: the parts-built rover.
 
 ## Rules
 

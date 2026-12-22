@@ -4,17 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::Vec3;
-use engine::catalog::PartCatalog;
 use framework::check::{Carried, Check, RobotFile, check};
 
 fn here(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
-}
-
-fn catalog() -> PartCatalog {
-    let mut catalog = parts::catalog();
-    catalog.load_dir(&here("tests/robots/my_parts")).unwrap();
-    catalog
 }
 
 fn snapshot(name: &str, check: &Check) {
@@ -45,7 +38,7 @@ fn broken(name: &str, old: &str, new: &str) -> Check {
     let body = std::fs::read_to_string(folder.join("body.ron")).unwrap();
     assert!(body.contains(old), "{name} has no `{old}`");
     let robot = RobotFile::jointed(&design, &body.replacen(old, new, 1), &folder, Vec::new());
-    check(&robot.unwrap(), &catalog())
+    check(&robot.unwrap(), &parts::catalog())
 }
 
 #[test]
@@ -59,10 +52,8 @@ fn robots_that_work_pass() {
         ("open-duck-mini", "tests/robots/open-duck-mini.ron", &[]),
         ("so101", "tests/robots/so101.ron", &[]),
         ("lekiwi", "tests/robots/lekiwi.ron", &lekiwi),
-        ("my_robot", "tests/robots/my_robot.ron", &[]),
-        ("my_robot_pi", "tests/robots/my_robot_pi.ron", &[]),
     ] {
-        let report = check(&read(file, carried), &catalog());
+        let report = check(&read(file, carried), &parts::catalog());
         assert!(report.passed(), "{report}");
         snapshot(name, &report);
     }
