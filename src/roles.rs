@@ -161,7 +161,7 @@ pub fn pads(body: &Link, finger: &str) -> Vec<ShapeRef> {
         }
     }
     let mut found = Vec::new();
-    if let Some(link) = find(body, finger) {
+    if let Some(link) = body.find(finger) {
         welded(link, &mut found);
     }
     found
@@ -177,17 +177,10 @@ pub fn shapes(body: &Link, link: &str) -> Vec<ShapeRef> {
         }
     }
     let mut found = Vec::new();
-    if let Some(link) = find(body, link) {
+    if let Some(link) = body.find(link) {
         welded(link, &mut found);
     }
     found
-}
-
-fn find<'a>(link: &'a Link, name: &str) -> Option<&'a Link> {
-    if link.name == name {
-        return Some(link);
-    }
-    link.children.iter().find_map(|c| find(c, name))
 }
 
 /// Where every link is, with its joints at `angles` (by joint) or else where they start.
@@ -242,7 +235,7 @@ fn posed(
     links: &BTreeMap<String, (Transform, Option<Vec3>)>,
     (link, index): &ShapeRef,
 ) -> Option<Posed> {
-    let shape = find(body, link)?.shapes.get(*index)?;
+    let shape = body.find(link)?.shapes.get(*index)?;
     let corners = shape.shape.corners();
     let low = corners.iter().fold(Vec3::INFINITY, |a, c| a.min(*c));
     let high = corners.iter().fold(Vec3::NEG_INFINITY, |a, c| a.max(*c));

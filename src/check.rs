@@ -9,7 +9,7 @@ use engine::catalog::PartCatalog;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::jointed::{JointedDesign, Link, Meshes, build_jointed, build_plain, with_additions};
+use crate::jointed::{JointedDesign, Link, Meshes, build_jointed, build_plain};
 use crate::robot::{RobotDesign, build_robot, overlap_message, overlaps};
 use crate::roles::Roles;
 pub use crate::support::{Held, holds};
@@ -89,7 +89,7 @@ impl RobotFile {
             body.children.push(link);
         }
         if !complete {
-            body = without_looks(body);
+            body = body.without_looks();
             meshes.clear();
         }
         Ok(Self::Jointed {
@@ -114,12 +114,6 @@ pub fn is_jointed(text: &str) -> bool {
     options
         .from_str::<Kind>(text)
         .is_ok_and(|kind| kind.body.is_some())
-}
-
-fn without_looks(mut link: Link) -> Link {
-    link.looks.clear();
-    link.children = link.children.into_iter().map(without_looks).collect();
-    link
 }
 
 /// Looks of a link and of what hangs on it, from `folder/meshes/{name}.mesh`: the numbers of corners and
@@ -256,7 +250,7 @@ pub fn check(robot: &RobotFile, catalog: &PartCatalog) -> Check {
             body,
             meshes,
         } => {
-            let whole = with_additions(design, body, &mut Vec::new());
+            let whole = body.with_additions(&design.additions, &mut Vec::new());
             check.joints = holds(&whole, meshes, catalog);
             check.roles = Some(design.roles.clone());
             match build_jointed(design, body, meshes, catalog) {

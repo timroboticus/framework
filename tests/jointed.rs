@@ -347,3 +347,22 @@ fn the_spread_of_a_build_comes_from_its_parts_and_materials() {
     assert!((elbow.strength.0 - weakest).abs() < 1e-6, "{elbow:?}");
     assert!(elbow.strength.1 >= 1.0 && elbow.friction.0 <= 1.0 && elbow.friction.1 >= 1.0);
 }
+
+#[test]
+fn additions_hang_on_the_link_they_name() {
+    let body = Link::from_ron(BODY).unwrap();
+    let addition = |on: &str| Addition {
+        on: on.into(),
+        link: Link {
+            name: "lamp".into(),
+            ..body.find("arm").unwrap().clone()
+        },
+    };
+    let mut errors = Vec::new();
+    let whole = body.with_additions(&[addition("arm"), addition("leg")], &mut errors);
+    assert_eq!(errors, ["the body has no link `leg`"]);
+    let arm = whole.find("arm").unwrap();
+    assert_eq!(arm.children[0].name, "lamp");
+    assert!(whole.find("lamp").is_some() && body.find("lamp").is_none());
+    assert!(whole.without_looks().find("lamp").unwrap().looks.is_empty());
+}

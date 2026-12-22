@@ -293,6 +293,41 @@ impl Link {
         Transform::from_translation(self.position_m).with_rotation(self.rotation.normalize())
     }
 
+    /// This link or one that hangs on it, the first called `name`, depth first.
+    pub fn find(&self, name: &str) -> Option<&Link> {
+        if self.name == name {
+            return Some(self);
+        }
+        self.children.iter().find_map(|c| c.find(name))
+    }
+
+    fn find_mut(&mut self, name: &str) -> Option<&mut Link> {
+        if self.name == name {
+            return Some(self);
+        }
+        self.children.iter_mut().find_map(|c| c.find_mut(name))
+    }
+
+    /// A copy with each of `additions` hung on the link it names. One whose link isn't there is left out, and said in
+    /// `errors`.
+    pub fn with_additions(&self, additions: &[Addition], errors: &mut Vec<String>) -> Link {
+        let mut body = self.clone();
+        for addition in additions {
+            match body.find_mut(&addition.on) {
+                Some(link) => link.children.push(addition.link.clone()),
+                None => errors.push(format!("the body has no link `{}`", addition.on)),
+            }
+        }
+        body
+    }
+
+    /// The same link and everything on it without looks, so that it is only its shapes.
+    pub fn without_looks(mut self) -> Link {
+        self.looks.clear();
+        self.children = self.children.into_iter().map(Link::without_looks).collect();
+        self
+    }
+
     fn visit<'a>(&'a self, seen: &mut impl FnMut(&'a Link)) {
         seen(self);
         for child in &self.children {
@@ -508,12 +543,13 @@ pub fn build_plain(
     body: &Link,
     catalog: &PartCatalog,
 ) -> Result<JointedBuild, Report> {
-    fn plain(mut link: Link) -> Link {
-        link.looks.clear();
-        link.children = link.children.into_iter().map(plain).collect();
-        link
-    }
-    assemble(design, &plain(body.clone()), &Meshes::new(), catalog, false)
+    assemble(
+        design,
+        &body.clone().without_looks(),
+        &Meshes::new(),
+        catalog,
+        false,
+    )
 }
 
 fn assemble(
@@ -525,7 +561,7 @@ fn assemble(
 ) -> Result<JointedBuild, Report> {
     let mut errors = Vec::new();
     let electronics = with_actuators(design, catalog, &mut errors);
-    let body = &with_additions(design, body, &mut errors);
+    let body = &body.with_additions(&design.additions, &mut errors);
     let (netlist, mut report) = Netlist::build(&electronics, catalog);
 
     if check_joints {
@@ -614,27 +650,6 @@ fn assemble(
         }
         _ => Err(report),
     }
-}
-
-pub(crate) fn with_additions(
-    design: &JointedDesign,
-    body: &Link,
-    errors: &mut Vec<String>,
-) -> Link {
-    fn find<'a>(link: &'a mut Link, name: &str) -> Option<&'a mut Link> {
-        if link.name == name {
-            return Some(link);
-        }
-        link.children.iter_mut().find_map(|c| find(c, name))
-    }
-    let mut body = body.clone();
-    for addition in &design.additions {
-        match find(&mut body, &addition.on) {
-            Some(link) => link.children.push(addition.link.clone()),
-            None => errors.push(format!("the body has no link `{}`", addition.on)),
-        }
-    }
-    body
 }
 
 fn find_link<'a>(body: &'a mut BodyDef, name: &str) -> Option<&'a mut BodyDef> {
