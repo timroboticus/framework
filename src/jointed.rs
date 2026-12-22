@@ -984,6 +984,10 @@ fn posed_boxes(
                 let (low, high) = mesh.bounds();
                 ((low + high) / 2.0, (high - low) / 2.0)
             }
+            Shape::Heightfield(field) => {
+                let (low, high) = field.bounds();
+                ((low + high) / 2.0, (high - low) / 2.0)
+            }
         };
         let pose = pose * Transform::from_translation(middle);
         let round = match geom.shape {
