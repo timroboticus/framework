@@ -270,10 +270,11 @@ pub fn build_robot(design: &RobotDesign, catalog: &PartCatalog) -> Result<RobotB
         });
     }
     if !report.has_errors() {
-        for message in overlaps(design, catalog) {
+        for (a, b, deep) in overlaps(design, catalog) {
+            let mm = deep * 1000.0;
             report.issues.push(Issue {
                 severity: IssueSeverity::Warning,
-                message,
+                message: overlap_message(&a, &b, mm),
             });
         }
     }
@@ -375,34 +376,46 @@ struct Place {
 }
 
 impl Place {
-    /// How far this and another box are inside each other: the shortest way to part them.
     fn overlap(&self, other: &Self) -> f32 {
-        let axes = |p: &Place| {
-            [
-                p.at.rotation * Vec3::X,
-                p.at.rotation * Vec3::Y,
-                p.at.rotation * Vec3::Z,
-            ]
-        };
-        let (a, b) = (axes(self), axes(other));
-        let edges = a.iter().flat_map(|a| b.map(|b| a.cross(b)));
-        // Boxes are apart if they are along one of these directions (separating axis theorem).
-        let directions = a.into_iter().chain(b).chain(edges);
-        let reach = |axes: &[Vec3; 3], half: Vec3, along: Vec3| {
-            (0..3)
-                .map(|i| (axes[i].dot(along) * half[i]).abs())
-                .sum::<f32>()
-        };
-        let apart = self.at.translation - other.at.translation;
-        directions
-            .filter_map(Vec3::try_normalize)
-            .map(|d| reach(&a, self.half, d) + reach(&b, other.half, d) - apart.dot(d).abs())
-            .fold(f32::MAX, f32::min)
+        box_overlap((self.at, self.half), (other.at, other.half))
     }
 }
 
-/// Warnings about parts that take up the same space.
-fn overlaps(design: &RobotDesign, catalog: &PartCatalog) -> Vec<String> {
+/// How far two boxes (pose of the middle, half the size) are inside each other: the shortest way to part
+/// them. Negative if they are apart.
+pub(crate) fn box_overlap(
+    (a_at, a_half): (Transform, Vec3),
+    (b_at, b_half): (Transform, Vec3),
+) -> f32 {
+    let axes = |at: Transform| {
+        [
+            at.rotation * Vec3::X,
+            at.rotation * Vec3::Y,
+            at.rotation * Vec3::Z,
+        ]
+    };
+    let (a, b) = (axes(a_at), axes(b_at));
+    let edges = a.iter().flat_map(|a| b.map(|b| a.cross(b)));
+    // Boxes are apart if they are along one of these directions (separating axis theorem).
+    let directions = a.into_iter().chain(b).chain(edges);
+    let reach = |axes: &[Vec3; 3], half: Vec3, along: Vec3| {
+        (0..3)
+            .map(|i| (axes[i].dot(along) * half[i]).abs())
+            .sum::<f32>()
+    };
+    let apart = a_at.translation - b_at.translation;
+    directions
+        .filter_map(Vec3::try_normalize)
+        .map(|d| reach(&a, a_half, d) + reach(&b, b_half, d) - apart.dot(d).abs())
+        .fold(f32::MAX, f32::min)
+}
+
+pub(crate) fn overlap_message(a: &str, b: &str, mm: f32) -> String {
+    format!("{a} and {b} overlap by {mm:.1} mm")
+}
+
+/// Parts that take up the same space, and how deep (m).
+pub(crate) fn overlaps(design: &RobotDesign, catalog: &PartCatalog) -> Vec<(String, String, f32)> {
     let base = &design.base;
     let (width, thick, length) = base.chassis_size_m;
     let mut places = vec![Place {
@@ -455,8 +468,7 @@ fn overlaps(design: &RobotDesign, catalog: &PartCatalog) -> Vec<String> {
         for b in &places[i + 1..] {
             let deep = a.overlap(b);
             if deep > OVERLAP_M {
-                let mm = deep * 1000.0;
-                found.push(format!("{} and {} overlap by {mm:.1} mm", a.name, b.name));
+                found.push((a.name.clone(), b.name.clone(), deep));
             }
         }
     }
@@ -522,137 +534,157 @@ pub fn spawn_robot(
     controller: impl Controller,
 ) -> Entity {
     let design = &build.design;
-    let base = &design.base;
-    let catalog = &build.catalog;
-    let material = |id: &str| catalog.materials[id].clone();
-    let (cw, ch, cl) = base.chassis_size_m;
-    let plate_center =
-        plate_bottom_on_wheels(design, catalog).expect("validated wheels") + ch / 2.0;
-    let name = design.name.clone();
-
-    let mut chassis = BodyDef::new(name.clone(), JointDef::Free)
-        .at(at * Transform::from_xyz(0.0, plate_center + 0.002, 0.0));
-    chassis.geoms.push(
-        GeomDef::solid(
-            "plate",
-            Shape::Box(Vec3::new(cw, ch, cl)),
-            material(&base.chassis_material),
-        )
-        .colored(Color::srgb(0.85, 0.85, 0.8)),
-    );
-
-    let part_spec = |name: &str| {
-        build
-            .netlist
-            .part(name)
-            .map(|(_, s)| s.clone())
-            .expect("validated")
-    };
+    let chassis = build.body(at);
     let mut circuit = Circuit::new(build.netlist.clone(), controller);
-
     for mount in &design.mounts {
         match mount {
             Mount::LeftWheel { motor } | Mount::RightWheel { motor } => {
-                let side = if matches!(mount, Mount::LeftWheel { .. }) {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let spec = part_spec(motor);
-                let motor_size = Vec3::from(spec.size_m);
-                let (axle, housing) = base.motor_place(side, motor_size);
-                chassis.geoms.push(
-                    GeomDef::new(
-                        motor.clone(),
-                        Shape::Box(motor_size.zyx()),
-                        spec.mass_kg,
-                        material(&spec.material),
-                    )
-                    .at(Transform::from_translation(housing))
-                    .colored(Color::srgb(0.6, 0.6, 0.65)),
-                );
-
-                let r = base.wheel_radius_m;
-                let w = base.wheel_width_m;
-                let wheel_name = format!("{motor} wheel");
-                // The shaft points outward: a positive voltage turns the left wheel forward.
-                let mut wheel = BodyDef::new(wheel_name.clone(), JointDef::hinge(Vec3::X * side))
-                    .at(Transform::from_translation(axle));
-                let across = Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2));
-                wheel.geoms.push(
-                    GeomDef::new(
-                        "tire",
-                        Shape::Cylinder {
-                            radius: r,
-                            length: w,
-                        },
-                        base.wheel_mass_kg,
-                        material(&base.wheel_material),
-                    )
-                    .at(across)
-                    .colored(Color::srgb(0.1, 0.1, 0.1)),
-                );
-                let mut stripe = GeomDef::new(
-                    "stripe",
-                    Shape::Box(Vec3::new(0.002, r * 1.6, r * 0.3)),
-                    0.0,
-                    material(&base.wheel_material),
-                )
-                .at(Transform::from_xyz(side * w * 0.55, 0.0, 0.0))
-                .colored(Color::srgb(0.9, 0.8, 0.2));
-                stripe.collides = false;
-                wheel.geoms.push(stripe);
-                chassis.children.push(wheel);
                 circuit
-                    .mount_motor(motor, &wheel_name)
+                    .mount_motor(motor, &format!("{motor} wheel"))
                     .expect("validated motor");
             }
             Mount::Chassis { part, .. } => {
-                let spec = part_spec(part);
-                let size = Vec3::new(spec.size_m.0, spec.size_m.1, spec.size_m.2);
                 let local = mount.on_chassis().expect("a part on the chassis");
-                chassis.geoms.push(
-                    GeomDef::new(
-                        part.clone(),
-                        Shape::Box(size),
-                        spec.mass_kg,
-                        material(&spec.material),
-                    )
-                    .at(local)
-                    .colored(part_color(&spec.model)),
-                );
-                circuit.mount(part, &name, local).expect("validated");
+                circuit.mount(part, &design.name, local).expect("validated");
             }
             Mount::Shaft { encoder, motor } => {
                 circuit.mount_encoder(encoder, motor).expect("validated");
             }
-            Mount::Caster {
-                part,
-                position_m,
-                spacer_m,
-            } => {
-                let index = chassis.children.len();
-                let caster = ball_caster(
-                    &format!("caster {index}"),
-                    &catalog.parts[part],
-                    &catalog.materials,
-                    *spacer_m,
-                )
-                .expect("validated caster")
-                .at(Transform::from_xyz(position_m.0, -ch / 2.0, position_m.1));
-                chassis.children.push(caster);
-            }
+            Mount::Caster { .. } => {}
         }
     }
-
     commands
         .spawn((
-            Name::new(name),
+            Name::new(design.name.clone()),
             BodyTree(chassis),
             circuit,
             Radio::default(),
         ))
         .id()
+}
+
+impl RobotBuild {
+    /// The bodies that [`spawn_robot`] spawns, the chassis at `at`.
+    pub(crate) fn body(&self, at: Transform) -> BodyDef {
+        let design = &self.design;
+        let base = &design.base;
+        let catalog = &self.catalog;
+        let material = |id: &str| catalog.materials[id].clone();
+        let (cw, ch, cl) = base.chassis_size_m;
+        let plate_center =
+            plate_bottom_on_wheels(design, catalog).expect("validated wheels") + ch / 2.0;
+
+        let mut chassis = BodyDef::new(design.name.clone(), JointDef::Free)
+            .at(at * Transform::from_xyz(0.0, plate_center + 0.002, 0.0));
+        chassis.geoms.push(
+            GeomDef::solid(
+                "plate",
+                Shape::Box(Vec3::new(cw, ch, cl)),
+                material(&base.chassis_material),
+            )
+            .colored(Color::srgb(0.85, 0.85, 0.8)),
+        );
+
+        let part_spec = |name: &str| {
+            self.netlist
+                .part(name)
+                .map(|(_, s)| s.clone())
+                .expect("validated")
+        };
+        for mount in &design.mounts {
+            match mount {
+                Mount::LeftWheel { motor } | Mount::RightWheel { motor } => {
+                    let side = if matches!(mount, Mount::LeftWheel { .. }) {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    let spec = part_spec(motor);
+                    let motor_size = Vec3::from(spec.size_m);
+                    let (axle, housing) = base.motor_place(side, motor_size);
+                    chassis.geoms.push(
+                        GeomDef::new(
+                            motor.clone(),
+                            Shape::Box(motor_size.zyx()),
+                            spec.mass_kg,
+                            material(&spec.material),
+                        )
+                        .at(Transform::from_translation(housing))
+                        .colored(Color::srgb(0.6, 0.6, 0.65)),
+                    );
+
+                    let r = base.wheel_radius_m;
+                    let w = base.wheel_width_m;
+                    // The shaft points outward: a positive voltage turns the left wheel forward.
+                    let mut wheel =
+                        BodyDef::new(format!("{motor} wheel"), JointDef::hinge(Vec3::X * side))
+                            .at(Transform::from_translation(axle));
+                    let across = Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2));
+                    wheel.geoms.push(
+                        GeomDef::new(
+                            "tire",
+                            Shape::Cylinder {
+                                radius: r,
+                                length: w,
+                            },
+                            base.wheel_mass_kg,
+                            material(&base.wheel_material),
+                        )
+                        .at(across)
+                        .colored(Color::srgb(0.1, 0.1, 0.1)),
+                    );
+                    let mut stripe = GeomDef::new(
+                        "stripe",
+                        Shape::Box(Vec3::new(0.002, r * 1.6, r * 0.3)),
+                        0.0,
+                        material(&base.wheel_material),
+                    )
+                    .at(Transform::from_xyz(side * w * 0.55, 0.0, 0.0))
+                    .colored(Color::srgb(0.9, 0.8, 0.2));
+                    stripe.collides = false;
+                    wheel.geoms.push(stripe);
+                    chassis.children.push(wheel);
+                }
+                Mount::Chassis { part, .. } => {
+                    let spec = part_spec(part);
+                    let size = Vec3::new(spec.size_m.0, spec.size_m.1, spec.size_m.2);
+                    let local = mount.on_chassis().expect("a part on the chassis");
+                    chassis.geoms.push(
+                        GeomDef::new(
+                            part.clone(),
+                            Shape::Box(size),
+                            spec.mass_kg,
+                            material(&spec.material),
+                        )
+                        .at(local)
+                        .colored(part_color(&spec.model)),
+                    );
+                }
+                Mount::Shaft { .. } => {}
+                Mount::Caster {
+                    part,
+                    position_m,
+                    spacer_m,
+                } => {
+                    let index = chassis.children.len();
+                    let caster = ball_caster(
+                        &format!("caster {index}"),
+                        &catalog.parts[part],
+                        &catalog.materials,
+                        *spacer_m,
+                    )
+                    .expect("validated caster")
+                    .at(Transform::from_xyz(
+                        position_m.0,
+                        -ch / 2.0,
+                        position_m.1,
+                    ));
+                    chassis.children.push(caster);
+                }
+            }
+        }
+        chassis
+    }
 }
 
 fn part_color(model: &Model) -> Color {

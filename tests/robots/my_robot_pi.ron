@@ -1,0 +1,90 @@
+// my_robot.ron with a Raspberry Pi 5, so it can be trained. The Pi runs the policy and sends
+// throttle and steer to the ESP32, which drives the motors.
+(
+    name: "my_robot_pi",
+    base: (
+        chassis_size_m: (0.12, 0.003, 0.20),
+        chassis_material: "abs",
+        // Pololu 60x8 mm wheels.
+        wheel_radius_m: 0.03,
+        wheel_width_m: 0.008,
+        wheel_mass_kg: 0.009,
+        wheel_material: "rubber",
+        track_width_m: 0.145,
+        axle_offset_m: 0.050,
+    ),
+    electronics: (
+        parts: [
+            (name: "battery", part: "samsung-25r-2s1p-pack"),
+            (name: "regulator", part: "pololu-d24v50f5"),
+            (name: "pi", part: "raspberry-pi-5"),
+            (name: "mcu", part: "esp32-devkitc"),
+            (name: "driver", part: "tb6612fng-carrier"),
+            (name: "left_motor", part: "pololu-mmg-100-hp-6v"),
+            (name: "right_motor", part: "pololu-mmg-100-hp-6v"),
+            (name: "left_encoder", part: "pololu-magnetic-encoder-12cpr"),
+            (name: "right_encoder", part: "pololu-magnetic-encoder-12cpr"),
+            (name: "imu", part: "gy-521-mpu6050"),
+            // Our own part: my_parts/parts/benewake-tf-luna.ron.
+            (name: "lidar", part: "benewake-tf-luna"),
+        ],
+        wires: [
+            // Power: pack -> motors and 5 V regulator; regulator -> Pi, ESP32 and lidar;
+            // the ESP32's 3.3 V regulator -> logic and the IMU.
+            ("battery.+", "driver.VM"),
+            ("battery.+", "regulator.VIN"),
+            ("regulator.OUT", "mcu.5V"),
+            ("regulator.OUT", "pi.5V"),
+            ("regulator.OUT", "lidar.VCC"),
+            ("mcu.3V3", "driver.VCC"),
+            ("mcu.3V3", "driver.STBY"),
+            ("mcu.3V3", "imu.VCC"),
+            ("mcu.3V3", "left_encoder.VCC"),
+            ("mcu.3V3", "right_encoder.VCC"),
+            // I2C bus: lidar (0x10) and IMU (0x68), both at 3.3 V.
+            ("mcu.I2C", "lidar.I2C"),
+            ("mcu.I2C", "imu.I2C"),
+            // Motor driver.
+            ("mcu.GPIO25", "driver.AIN1"),
+            ("mcu.GPIO26", "driver.AIN2"),
+            ("mcu.GPIO27", "driver.PWMA"),
+            ("mcu.GPIO14", "driver.BIN1"),
+            ("mcu.GPIO13", "driver.BIN2"),
+            ("mcu.GPIO4", "driver.PWMB"),
+            ("driver.AOUT", "left_motor.M"),
+            ("driver.BOUT", "right_motor.M"),
+            // Encoders on input-only pins.
+            ("left_encoder.A", "mcu.GPIO34"),
+            ("left_encoder.B", "mcu.GPIO35"),
+            ("right_encoder.A", "mcu.GPIO36"),
+            ("right_encoder.B", "mcu.GPIO39"),
+            // UART between the Pi and the ESP32: sensor data up, commands down.
+            ("pi.TX", "mcu.GPIO23"),
+            ("mcu.GPIO5", "pi.RX"),
+        ],
+    ),
+    mounts: [
+        Chassis(part: "battery", position_m: (0.0, 0.012, -0.035)),
+        Chassis(part: "pi", position_m: (-0.015, 0.010, 0.0155)),
+        Chassis(part: "regulator", position_m: (0.044, 0.0059, -0.002)),
+        Chassis(part: "driver", position_m: (0.044, 0.003, 0.019)),
+        Chassis(part: "imu", position_m: (0.044, 0.003, 0.039)),
+        Chassis(part: "mcu", position_m: (0.0, 0.0075, 0.062), yaw_deg: 90.0),
+        // Standing at the front edge, looking forward; its beam is only 2° wide.
+        Chassis(part: "lidar", position_m: (0.0, 0.0122, -0.093)),
+        LeftWheel(motor: "left_motor"),
+        RightWheel(motor: "right_motor"),
+        Shaft(encoder: "left_encoder", motor: "left_motor"),
+        Shaft(encoder: "right_encoder", motor: "right_motor"),
+        // Plate bottom on the wheels: 30 mm wheel radius + 5 mm (half the motor height) = 35 mm.
+        // The caster is 20.8 mm tall: its 1/16" + 1/8" spacers (4.8 mm) and a 9.4 mm standoff.
+        Caster(part: "pololu-ball-caster-3-4in-metal", position_m: (0.0, -0.075), spacer_m: 0.0142),
+    ],
+    // The motors are rated 6 V on an 8.4 V pack: cap PWM at 70%.
+    drive_pins: (
+        left: (in1: "GPIO25", in2: "GPIO26", pwm: "GPIO27"),
+        right: (in1: "GPIO14", in2: "GPIO13", pwm: "GPIO4", reversed: true),
+        max_duty: 0.7,
+        ramp_s: 0.5,
+    ),
+)

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::jointed::{JointedDesign, Link, LinkShape};
 
@@ -15,7 +15,7 @@ const WIDTH_M: f32 = 0.005;
 /// How far above the lowest point of the robot its feet may be, standing as it starts.
 const FEET_M: f32 = 0.005;
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Roles {
     /// Left first, if they come in pairs.
     #[serde(default)]
@@ -27,7 +27,7 @@ pub struct Roles {
     pub head: Option<Head>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Leg {
     /// From the body out.
     pub joints: Vec<String>,
@@ -41,7 +41,7 @@ pub struct Leg {
     pub bends: Option<[String; 3]>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Arm {
     /// From the body out, without the hand's.
     pub joints: Vec<String>,
@@ -50,7 +50,7 @@ pub struct Arm {
 }
 
 /// Two fingers that hold things.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Hand {
     /// Opens towards its upper limit.
     pub joint: String,
@@ -71,7 +71,7 @@ pub struct Hand {
 }
 
 /// Between the faces of the pads, at angle a of the hand's joint: `along` sin(a) + `across` cos(a) + `face_m`.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Width {
     /// Along the fixed jaw and across it, from the hinge to the middle of the moving pad's face at 0.
     pub pad_m: (f32, f32),
@@ -86,7 +86,7 @@ impl Width {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Head {
     /// Turns it left, positive.
     #[serde(default)]

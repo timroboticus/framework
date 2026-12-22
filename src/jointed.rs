@@ -379,6 +379,36 @@ impl JointedBuild {
         (names, boxes)
     }
 
+    /// Shapes that collide and are inside each other by over 1 mm as the robot starts, other than those of links
+    /// that are welded together or hang on each other, and how deep (m). See [`PosedBox::depth`].
+    pub(crate) fn overlapping(&self) -> Vec<(String, String, f32)> {
+        let posture = Posture {
+            trunk: Transform::IDENTITY,
+            angles_rad: self.design.joints.iter().map(|j| j.start_rad).collect(),
+        };
+        let (names, boxes) = self.boxes(&posture);
+        let mut welded = Vec::new();
+        rigid_groups(&self.body, None, &mut welded);
+        let joined = |a: usize, b: usize| {
+            welded[a] == welded[b] || names[a].1 == Some(b) || names[b].1 == Some(a)
+        };
+        let mut found = Vec::new();
+        for (i, a) in boxes.iter().enumerate() {
+            for b in boxes[i + 1..].iter().filter(|b| !joined(a.link, b.link)) {
+                let deep = a.depth(b);
+                if deep > 0.001 {
+                    found.push((a.geom.clone(), b.geom.clone(), deep));
+                }
+            }
+        }
+        found
+    }
+
+    /// The bodies that it spawns as.
+    pub(crate) fn body(&self) -> &BodyDef {
+        &self.body
+    }
+
     /// Name of the drive of a joint, for [`ProgramIo::joint`](engine::prelude::ProgramIo::joint).
     pub fn drive(joint: &str) -> String {
         format!("{joint} drive")
@@ -586,7 +616,11 @@ fn assemble(
     }
 }
 
-fn with_additions(design: &JointedDesign, body: &Link, errors: &mut Vec<String>) -> Link {
+pub(crate) fn with_additions(
+    design: &JointedDesign,
+    body: &Link,
+    errors: &mut Vec<String>,
+) -> Link {
     fn find<'a>(link: &'a mut Link, name: &str) -> Option<&'a mut Link> {
         if link.name == name {
             return Some(link);
@@ -832,6 +866,9 @@ pub struct Posture {
 /// A box around a shape that collides, in the world: its pose (with the middle of the box) and half its size.
 struct PosedBox {
     link: usize,
+    geom: String,
+    /// A sphere (radius) or a cylinder along Y (radius, half its length) that the box is around.
+    round: Option<(f32, f32)>,
     pose: Transform,
     half: Vec3,
 }
@@ -848,6 +885,36 @@ impl PosedBox {
     fn axes(&self) -> [Vec3; 3] {
         let r = self.pose.rotation;
         [r * Vec3::X, r * Vec3::Y, r * Vec3::Z]
+    }
+
+    /// How far it is inside another: exactly for a sphere against anything but a box around a shape, otherwise
+    /// as the boxes around them.
+    fn depth(&self, other: &PosedBox) -> f32 {
+        let sphere = |b: &PosedBox| match b.round {
+            Some((r, 0.0)) => Some(r),
+            _ => None,
+        };
+        let (ball, r, of) = match (sphere(self), sphere(other)) {
+            (Some(r), _) => (self, r, other),
+            (None, Some(r)) => (other, r, self),
+            (None, None) => {
+                return crate::robot::box_overlap((self.pose, self.half), (other.pose, other.half));
+            }
+        };
+        let local = of.pose.rotation.inverse() * (ball.pose.translation - of.pose.translation);
+        // Signed distance from the middle of the ball to the other shape.
+        let distance = match of.round {
+            Some((radius, 0.0)) => local.length() - radius,
+            Some((radius, half)) => {
+                let out = Vec2::new(local.xz().length() - radius, local.y.abs() - half);
+                out.max(Vec2::ZERO).length() + out.max_element().min(0.0)
+            }
+            None => {
+                let out = local.abs() - of.half;
+                out.max(Vec3::ZERO).length() + out.max_element().min(0.0)
+            }
+        };
+        r - distance
     }
 
     /// Separating axis test of two boxes.
@@ -872,6 +939,19 @@ impl PosedBox {
         axes.into_iter().all(|axis| {
             between.dot(axis).abs() <= reach(self.half, &a, axis) + reach(other.half, &b, axis)
         })
+    }
+}
+
+/// For each body, in the order of [`posed_boxes`], the first of the bodies welded to it.
+fn rigid_groups(body: &BodyDef, parent: Option<usize>, groups: &mut Vec<usize>) {
+    let own = groups.len();
+    let group = match (parent, &body.joint) {
+        (Some(parent), JointDef::Fixed) => parent,
+        _ => own,
+    };
+    groups.push(group);
+    for child in &body.children {
+        rigid_groups(child, Some(group), groups);
     }
 }
 
@@ -906,7 +986,19 @@ fn posed_boxes(
             }
         };
         let pose = pose * Transform::from_translation(middle);
-        boxes.push(PosedBox { link, pose, half });
+        let round = match geom.shape {
+            Shape::Sphere(r) => Some((r, 0.0)),
+            Shape::Cylinder { radius, length } => Some((radius, length / 2.0)),
+            _ => None,
+        };
+        let geom = geom.name.clone();
+        boxes.push(PosedBox {
+            link,
+            geom,
+            round,
+            pose,
+            half,
+        });
     }
     for child in &body.children {
         posed_boxes(child, (at, Some(link)), links, boxes);

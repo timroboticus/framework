@@ -1,0 +1,25 @@
+(
+    id: "benewake-tf-luna",
+    name: "TF-Luna single-point lidar (I2C mode)",
+    manufacturer: "Benewake",
+    datasheet: "https://files.waveshare.com/upload/c/c3/SJ-GU-TF-Luna_A05_Datasheet.pdf",
+    notes: "Datasheet SJ-GU-TF-Luna A05: 0.2-8 m (90% reflectivity; 2.5 m at 10%), accuracy +-6 cm to 3 m and +-2% from 3 to 8 m, 1 cm resolution, 100 Hz default (1-250 Hz), FOV 2 deg, 3.7-5.2 V at <=70 mA (150 mA peak), LVTTL 3.3 V logic, I2C default 0x10 at up to 400 kbps, 35 x 21.25 x 12.5 mm, <5 g. I2C mode is selected by tying pin 5 to GND. 5 V tolerance of the logic pins is not stated, so they are limited to 3.6 V.",
+    mass_kg: 0.005,
+    // Looks along -Z out of its 35 x 21.25 mm face.
+    size_m: (0.035, 0.02125, 0.0125),
+    material: "abs",
+    pins: {
+        "VCC": PowerIn,
+        "I2C": I2c(address: Some(0x10), level: Fixed(high_v: 3.3, max_in_v: 3.6, min_high_v: 2.0)),
+    },
+    power: [(pin: "VCC", min_v: 3.7, max_v: 5.2, current_a: 0.07)],
+    model: RangeSensor(
+        interface: ["I2C"],
+        min_range_m: 0.2,
+        max_range_m: 8.0,
+        fov_deg: 2.0,
+        rate_hz: 100.0,
+        noise_fraction: 0.02,
+        resolution_m: 0.01,
+    ),
+)

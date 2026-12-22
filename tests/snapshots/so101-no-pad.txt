@@ -1,0 +1,184 @@
+so101: fails
+error: roles: finger `gripper` of hand `gripper` has no shape that grips
+warning: arm_adapter.OUT may need 16.38 A at peak (motors stalled, computer busy), above its 5.00 A rated current
+
+overlaps: 0
+
+joints, and what holds them
+  shoulder_pan
+    shoulder: shoulder shape 0
+    base: base shape 1
+  shoulder_lift
+    upper_arm: upper_arm shape 0
+    shoulder: shoulder shape 0, shoulder shape 1
+  elbow_flex
+    lower_arm: lower_arm shape 0
+    upper_arm: upper_arm shape 0, upper_arm shape 1
+  wrist_flex
+    wrist: wrist shape 0
+    lower_arm: lower_arm shape 0, lower_arm shape 1, lower_arm shape 2
+  wrist_roll
+    gripper: gripper shape 0
+    wrist: wrist shape 0
+  gripper
+    moving_jaw: moving_jaw shape 0
+    gripper: gripper shape 0, gripper shape 1
+
+roles
+  arm: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll; hand gripper on gripper, fingers gripper and moving_jaw
+
+{
+  "name": "so101",
+  "errors": [
+    "roles: finger `gripper` of hand `gripper` has no shape that grips"
+  ],
+  "warnings": [
+    "arm_adapter.OUT may need 16.38 A at peak (motors stalled, computer busy), above its 5.00 A rated current"
+  ],
+  "mass": [],
+  "total_kg": -0.0,
+  "power": [],
+  "overlaps": [],
+  "joints": [
+    {
+      "joint": "shoulder_pan",
+      "link": [
+        "shoulder",
+        [
+          "shoulder shape 0"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "base shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "shoulder_lift",
+      "link": [
+        "upper_arm",
+        [
+          "upper_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "shoulder",
+        [
+          "shoulder shape 0",
+          "shoulder shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "elbow_flex",
+      "link": [
+        "lower_arm",
+        [
+          "lower_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "upper_arm",
+        [
+          "upper_arm shape 0",
+          "upper_arm shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_flex",
+      "link": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "holder": [
+        "lower_arm",
+        [
+          "lower_arm shape 0",
+          "lower_arm shape 1",
+          "lower_arm shape 2"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_roll",
+      "link": [
+        "gripper",
+        [
+          "gripper shape 0"
+        ]
+      ],
+      "holder": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "gripper",
+      "link": [
+        "moving_jaw",
+        [
+          "moving_jaw shape 0"
+        ]
+      ],
+      "holder": [
+        "gripper",
+        [
+          "gripper shape 0",
+          "gripper shape 1"
+        ]
+      ],
+      "problem": null
+    }
+  ],
+  "roles": {
+    "legs": [],
+    "arms": [
+      {
+        "joints": [
+          "shoulder_pan",
+          "shoulder_lift",
+          "elbow_flex",
+          "wrist_flex",
+          "wrist_roll"
+        ],
+        "hand": {
+          "joint": "gripper",
+          "link": "gripper",
+          "at_m": [
+            0.012,
+            -0.098,
+            0.0002
+          ],
+          "points": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "across": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "fingers": [
+            "gripper",
+            "moving_jaw"
+          ],
+          "width": null
+        }
+      }
+    ],
+    "head": null
+  }
+}

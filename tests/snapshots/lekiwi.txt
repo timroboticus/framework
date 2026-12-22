@@ -1,0 +1,473 @@
+lekiwi: passes
+warning: battery.+ may need 25.61 A at peak (motors stalled, computer busy), above its 5.00 A max discharge current
+
+mass: 2.288 kg
+  base                           1.016 kg
+    base shape 0                 0.116 kg
+    base shape 1                 0.116 kg
+    base shape 2                 0.033 kg
+    base shape 3                 0.232 kg
+    base part 0                  0.270 kg
+    base part 1                  0.003 kg
+    base part 2                  0.016 kg
+    base part 3                  0.066 kg
+    base part 4                  0.055 kg
+    base part 5                  0.055 kg
+    base part 6                  0.055 kg
+  left_wheel                     0.199 kg
+    left_wheel shape 0           0.009 kg
+    left_wheel part 0 hub        0.094 kg
+  back_wheel                     0.199 kg
+    back_wheel shape 0           0.009 kg
+    back_wheel part 0 hub        0.094 kg
+  right_wheel                    0.199 kg
+    right_wheel shape 0          0.009 kg
+    right_wheel part 0 hub       0.094 kg
+  so101_base                     0.147 kg
+  shoulder                       0.100 kg
+  upper_arm                      0.103 kg
+  lower_arm                      0.104 kg
+  wrist                          0.079 kg
+  gripper                        0.087 kg
+  fixed_tip                      0.000 kg
+  moving_jaw                     0.012 kg
+  moving_tip                     0.000 kg
+  wrist_bracket                  0.018 kg
+  wrist_camera                   0.012 kg
+  front_camera                   0.012 kg
+
+power: typical, peak and limit
+  battery.+                      0.57 A  25.61 A   5.00 A  over
+  regulator.OUT                  0.56 A   1.94 A   5.00 A
+  pi.CAM_3V3                     0.00 A   0.00 A   0.60 A
+
+overlaps: 0
+
+joints, and what holds them
+  left_wheel
+    left_wheel: left_wheel shape 0, left_wheel part 0 (vex-omni-wheel-4in)
+    base: base shape 0, base shape 1, base part 4 (feetech-sts3215-12v)
+  back_wheel
+    back_wheel: back_wheel shape 0, back_wheel part 0 (vex-omni-wheel-4in)
+    base: base part 5 (feetech-sts3215-12v)
+  right_wheel
+    right_wheel: right_wheel shape 0, right_wheel part 0 (vex-omni-wheel-4in)
+    base: base shape 0, base shape 1, base part 6 (feetech-sts3215-12v)
+  shoulder_pan
+    shoulder: shoulder shape 0
+    base: so101_base shape 1
+  shoulder_lift
+    upper_arm: upper_arm shape 0
+    shoulder: shoulder shape 0, shoulder shape 1
+  elbow_flex
+    lower_arm: lower_arm shape 0
+    upper_arm: upper_arm shape 0, upper_arm shape 1
+  wrist_flex
+    wrist: wrist shape 0
+    lower_arm: lower_arm shape 0, lower_arm shape 1, lower_arm shape 2
+  wrist_roll
+    gripper: gripper shape 0
+    wrist: wrist shape 0
+  gripper
+    moving_jaw: moving_jaw shape 0
+    gripper: gripper shape 0, gripper shape 1, wrist_bracket shape 0
+
+roles
+  arm: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll; hand gripper on gripper, fingers gripper and moving_jaw
+
+{
+  "name": "lekiwi",
+  "errors": [],
+  "warnings": [
+    "battery.+ may need 25.61 A at peak (motors stalled, computer busy), above its 5.00 A max discharge current"
+  ],
+  "mass": [
+    {
+      "body": "base",
+      "kg": 1.0163599,
+      "parts": [
+        [
+          "base shape 0",
+          0.115893364
+        ],
+        [
+          "base shape 1",
+          0.115893364
+        ],
+        [
+          "base shape 2",
+          0.032693222
+        ],
+        [
+          "base shape 3",
+          0.23188001
+        ],
+        [
+          "base part 0",
+          0.27
+        ],
+        [
+          "base part 1",
+          0.003
+        ],
+        [
+          "base part 2",
+          0.016
+        ],
+        [
+          "base part 3",
+          0.066
+        ],
+        [
+          "base part 4",
+          0.055
+        ],
+        [
+          "base part 5",
+          0.055
+        ],
+        [
+          "base part 6",
+          0.055
+        ]
+      ]
+    },
+    {
+      "body": "left_wheel",
+      "kg": 0.19914441,
+      "parts": [
+        [
+          "left_wheel shape 0",
+          0.009144395
+        ],
+        [
+          "left_wheel part 0 hub",
+          0.094
+        ]
+      ]
+    },
+    {
+      "body": "back_wheel",
+      "kg": 0.19914441,
+      "parts": [
+        [
+          "back_wheel shape 0",
+          0.009144395
+        ],
+        [
+          "back_wheel part 0 hub",
+          0.094
+        ]
+      ]
+    },
+    {
+      "body": "right_wheel",
+      "kg": 0.19914441,
+      "parts": [
+        [
+          "right_wheel shape 0",
+          0.009144395
+        ],
+        [
+          "right_wheel part 0 hub",
+          0.094
+        ]
+      ]
+    },
+    {
+      "body": "so101_base",
+      "kg": 0.147,
+      "parts": []
+    },
+    {
+      "body": "shoulder",
+      "kg": 0.100006,
+      "parts": []
+    },
+    {
+      "body": "upper_arm",
+      "kg": 0.103,
+      "parts": []
+    },
+    {
+      "body": "lower_arm",
+      "kg": 0.104,
+      "parts": []
+    },
+    {
+      "body": "wrist",
+      "kg": 0.079,
+      "parts": []
+    },
+    {
+      "body": "gripper",
+      "kg": 0.087,
+      "parts": []
+    },
+    {
+      "body": "fixed_tip",
+      "kg": 0.0,
+      "parts": []
+    },
+    {
+      "body": "moving_jaw",
+      "kg": 0.012,
+      "parts": []
+    },
+    {
+      "body": "moving_tip",
+      "kg": 0.0,
+      "parts": []
+    },
+    {
+      "body": "wrist_bracket",
+      "kg": 0.018079199,
+      "parts": [
+        [
+          "wrist_bracket shape 0",
+          0.018079199
+        ]
+      ]
+    },
+    {
+      "body": "wrist_camera",
+      "kg": 0.012,
+      "parts": [
+        [
+          "wrist_camera",
+          0.012
+        ]
+      ]
+    },
+    {
+      "body": "front_camera",
+      "kg": 0.012,
+      "parts": [
+        [
+          "front_camera",
+          0.012
+        ]
+      ]
+    }
+  ],
+  "total_kg": 2.2878785,
+  "power": [
+    {
+      "output": "battery.+",
+      "typical_a": 0.5709661,
+      "peak_a": 25.611704,
+      "limit_a": 5.0
+    },
+    {
+      "output": "regulator.OUT",
+      "typical_a": 0.5607,
+      "peak_a": 1.9407,
+      "limit_a": 5.0
+    },
+    {
+      "output": "pi.CAM_3V3",
+      "typical_a": 0.0,
+      "peak_a": 0.0,
+      "limit_a": 0.6
+    }
+  ],
+  "overlaps": [],
+  "joints": [
+    {
+      "joint": "left_wheel",
+      "link": [
+        "left_wheel",
+        [
+          "left_wheel shape 0",
+          "left_wheel part 0 (vex-omni-wheel-4in)"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "base shape 0",
+          "base shape 1",
+          "base part 4 (feetech-sts3215-12v)"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "back_wheel",
+      "link": [
+        "back_wheel",
+        [
+          "back_wheel shape 0",
+          "back_wheel part 0 (vex-omni-wheel-4in)"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "base part 5 (feetech-sts3215-12v)"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_wheel",
+      "link": [
+        "right_wheel",
+        [
+          "right_wheel shape 0",
+          "right_wheel part 0 (vex-omni-wheel-4in)"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "base shape 0",
+          "base shape 1",
+          "base part 6 (feetech-sts3215-12v)"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "shoulder_pan",
+      "link": [
+        "shoulder",
+        [
+          "shoulder shape 0"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "so101_base shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "shoulder_lift",
+      "link": [
+        "upper_arm",
+        [
+          "upper_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "shoulder",
+        [
+          "shoulder shape 0",
+          "shoulder shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "elbow_flex",
+      "link": [
+        "lower_arm",
+        [
+          "lower_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "upper_arm",
+        [
+          "upper_arm shape 0",
+          "upper_arm shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_flex",
+      "link": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "holder": [
+        "lower_arm",
+        [
+          "lower_arm shape 0",
+          "lower_arm shape 1",
+          "lower_arm shape 2"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_roll",
+      "link": [
+        "gripper",
+        [
+          "gripper shape 0"
+        ]
+      ],
+      "holder": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "gripper",
+      "link": [
+        "moving_jaw",
+        [
+          "moving_jaw shape 0"
+        ]
+      ],
+      "holder": [
+        "gripper",
+        [
+          "gripper shape 0",
+          "gripper shape 1",
+          "wrist_bracket shape 0"
+        ]
+      ],
+      "problem": null
+    }
+  ],
+  "roles": {
+    "legs": [],
+    "arms": [
+      {
+        "joints": [
+          "shoulder_pan",
+          "shoulder_lift",
+          "elbow_flex",
+          "wrist_flex",
+          "wrist_roll"
+        ],
+        "hand": {
+          "joint": "gripper",
+          "link": "gripper",
+          "at_m": [
+            0.012,
+            -0.098,
+            0.0002
+          ],
+          "points": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "across": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "fingers": [
+            "gripper",
+            "moving_jaw"
+          ],
+          "width": null
+        }
+      }
+    ],
+    "head": null
+  }
+}

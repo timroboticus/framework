@@ -6,7 +6,10 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 use engine::prelude::*;
 
+use serde::Serialize;
+
 use crate::jointed::{Link, Meshes, Solid};
+use crate::roles::shape_name;
 
 /// How far from a joint's middle its bearings can be.
 const REACH_M: f32 = 0.06;
@@ -18,24 +21,39 @@ const THIN_M: f32 = CELL_M / 2.0;
 
 type Cells = HashSet<[i32; 3]>;
 
+/// What holds a joint: the material of each of its links that is near it and touches the other's.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Held {
+    pub joint: String,
+    /// The link that it turns, and what of it holds the joint.
+    pub link: (String, Vec<String>),
+    /// The link that it hangs on, past welded ones, and what of that holds the joint.
+    pub holder: (String, Vec<String>),
+    /// Why nothing holds it, or `None`.
+    pub problem: Option<String>,
+}
+
 /// What is wrong with each joint that nothing holds.
 pub(crate) fn floating_joints(body: &Link, meshes: &Meshes, parts: &PartCatalog) -> Vec<String> {
-    let mut wrong = Vec::new();
-    visit(body, body, meshes, parts, &mut wrong);
-    wrong
+    holds(body, meshes, parts)
+        .into_iter()
+        .filter_map(|held| held.problem)
+        .collect()
+}
+
+/// Every joint of a body, and what holds it. Shapes are named as the engine names them, parts as
+/// `"{link} part {i} ({id})"` and looks as `"{link} look {mesh}"`.
+pub fn holds(body: &Link, meshes: &Meshes, parts: &PartCatalog) -> Vec<Held> {
+    let mut held = Vec::new();
+    visit(body, body, meshes, parts, &mut held);
+    held
 }
 
 /// `holder` is the link with the last joint before `link`, or the root.
-fn visit(
-    link: &Link,
-    holder: &Link,
-    meshes: &Meshes,
-    parts: &PartCatalog,
-    wrong: &mut Vec<String>,
-) {
+fn visit(link: &Link, holder: &Link, meshes: &Meshes, parts: &PartCatalog, held: &mut Vec<Held>) {
     for child in &link.children {
         let Some(joint) = &child.joint else {
-            visit(child, holder, meshes, parts, wrong);
+            visit(child, holder, meshes, parts, held);
             continue;
         };
         let own = around(child, Transform::IDENTITY, meshes, parts);
@@ -43,7 +61,11 @@ fn visit(
         let from_holder = way_to(holder, &child.name).expect("hangs on it");
         let to_child = Transform::from_matrix(from_holder.to_matrix().inverse());
         let other = around(holder, to_child, meshes, parts);
-        let missing = match (own.is_empty(), other.is_empty()) {
+        let all = |pieces: &[(String, Cells)]| -> Cells {
+            pieces.iter().flat_map(|(_, c)| c.iter().copied()).collect()
+        };
+        let (own_cells, other_cells) = (all(&own), all(&other));
+        let missing = match (own_cells.is_empty(), other_cells.is_empty()) {
             (true, true) => Some(format!(
                 "neither `{}` nor `{}` has",
                 child.name, holder.name
@@ -53,21 +75,38 @@ fn visit(
             (false, false) => None,
         };
         let reach_mm = REACH_M * 1000.0;
-        if let Some(who) = missing {
-            wrong.push(format!(
+        let problem = if let Some(who) = missing {
+            Some(format!(
                 "joint `{}`: nothing holds it, {who} any material within {reach_mm:.0} mm of it",
                 joint.name
-            ));
-        } else if !touch(&own, &other) {
-            wrong.push(format!(
+            ))
+        } else if !touch(&own_cells, &other_cells) {
+            Some(format!(
                 "joint `{}`: nothing holds it, there is a gap of over {:.0} mm between `{}` and `{}`",
                 joint.name,
                 2000.0 * CELL_M,
                 child.name,
                 holder.name
-            ));
-        }
-        visit(child, child, meshes, parts, wrong);
+            ))
+        } else {
+            None
+        };
+        let touching = |pieces: Vec<(String, Cells)>, others: &Cells| {
+            let mut names: Vec<String> = Vec::new();
+            for (name, cells) in pieces {
+                if touch(&cells, others) && !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            names
+        };
+        held.push(Held {
+            joint: joint.name.clone(),
+            link: (child.name.clone(), touching(own, &other_cells)),
+            holder: (holder.name.clone(), touching(other, &own_cells)),
+            problem,
+        });
+        visit(child, child, meshes, parts, held);
     }
 }
 
@@ -91,10 +130,16 @@ fn touch(a: &Cells, b: &Cells) -> bool {
     a.iter().any(near)
 }
 
-/// The cells around the origin in which a link, or what is welded to it, has material.
-fn around(link: &Link, pose: Transform, meshes: &Meshes, parts: &PartCatalog) -> Cells {
-    let mut cells = Cells::new();
-    let mut add = |p: Vec3| {
+/// The cells around the origin in which each shape, part and look of a link, or of what is welded to
+/// it, has material. Pieces without any are left out.
+fn around(
+    link: &Link,
+    pose: Transform,
+    meshes: &Meshes,
+    parts: &PartCatalog,
+) -> Vec<(String, Cells)> {
+    let mut pieces = Vec::new();
+    let add = |cells: &mut Cells, p: Vec3| {
         if p.length() < REACH_M {
             cells.insert((p / CELL_M).floor().to_array().map(|x| x as i32));
         }
@@ -102,7 +147,7 @@ fn around(link: &Link, pose: Transform, meshes: &Meshes, parts: &PartCatalog) ->
     let place = |at: Vec3, turn: Quat| {
         pose * Transform::from_translation(at).with_rotation(turn.normalize())
     };
-    for shape in &link.shapes {
+    for (i, shape) in link.shapes.iter().enumerate() {
         let at = place(shape.position_m, shape.rotation);
         let inside: Box<dyn Fn(Vec3) -> bool> = match shape.shape {
             Solid::Box(size) => {
@@ -112,17 +157,21 @@ fn around(link: &Link, pose: Transform, meshes: &Meshes, parts: &PartCatalog) ->
                 p.xz().length() <= radius_m + THIN_M && p.y.abs() <= length_m / 2.0 + THIN_M
             }),
         };
-        fill(at, inside, &mut add);
+        let mut cells = Cells::new();
+        fill(at, inside, &mut |p| add(&mut cells, p));
+        pieces.push((shape_name(&link.name, i), cells));
     }
-    for part in &link.parts {
+    for (i, part) in link.parts.iter().enumerate() {
         if let Some(spec) = parts.parts.get(&part.part) {
             let half = Vec3::from(spec.size_m) / 2.0;
             let at = place(part.position_m, part.rotation);
+            let mut cells = Cells::new();
             fill(
                 at,
                 move |p| (p.abs() - half).max_element() <= THIN_M,
-                &mut add,
+                &mut |p| add(&mut cells, p),
             );
+            pieces.push((format!("{} part {i} ({})", link.name, part.part), cells));
         }
     }
     for look in &link.looks {
@@ -130,6 +179,7 @@ fn around(link: &Link, pose: Transform, meshes: &Meshes, parts: &PartCatalog) ->
             continue;
         };
         let at = place(look.position_m, look.rotation);
+        let mut cells = Cells::new();
         for triangle in triangles {
             let [a, b, c] = triangle.map(|i| {
                 let corner = corners.get(i as usize).copied().unwrap_or_default();
@@ -145,15 +195,17 @@ fn around(link: &Link, pose: Transform, meshes: &Meshes, parts: &PartCatalog) ->
             for i in 0..=steps {
                 for j in 0..=steps - i {
                     let (u, v) = (i as f32 / steps as f32, j as f32 / steps as f32);
-                    add(a + (b - a) * u + (c - a) * v);
+                    add(&mut cells, a + (b - a) * u + (c - a) * v);
                 }
             }
         }
+        pieces.push((format!("{} look {}", link.name, look.mesh), cells));
     }
     for child in link.children.iter().filter(|c| c.joint.is_none()) {
-        cells.extend(around(child, pose * child.pose(), meshes, parts));
+        pieces.extend(around(child, pose * child.pose(), meshes, parts));
     }
-    cells
+    pieces.retain(|(_, cells)| !cells.is_empty());
+    pieces
 }
 
 /// Adds the points of a grid around the origin that are inside a solid.

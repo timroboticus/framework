@@ -1,0 +1,494 @@
+open-duck-mini: passes
+warning: battery.+ may need 35.70 A at peak (motors stalled, computer busy), above its 10.00 A max discharge current
+
+mass: 2.062 kg
+  trunk                          0.699 kg
+  imu                            0.000 kg
+  left_hip                       0.066 kg
+  left_hip_bracket               0.075 kg
+  left_thigh                     0.124 kg
+  left_shin                      0.073 kg
+  left_foot                      0.075 kg
+  neck                           0.066 kg
+  neck_top                       0.017 kg
+  head_mount                     0.092 kg
+  head                           0.353 kg
+  left_antenna                   0.004 kg
+  right_antenna                  0.004 kg
+  right_hip                      0.066 kg
+  right_hip_bracket              0.075 kg
+  right_thigh                    0.124 kg
+  right_shin                     0.073 kg
+  right_foot                     0.075 kg
+
+power: typical, peak and limit
+  battery.+                      0.38 A  35.70 A  10.00 A  over
+  regulator.OUT                  0.11 A   0.51 A   5.00 A
+  pi.3V3                         0.01 A   0.01 A   0.50 A
+
+overlaps: 0
+
+joints, and what holds them
+  left_hip_yaw
+    left_hip: left_hip shape 0, left_hip shape 1, left_hip shape 2
+    trunk: trunk shape 0
+  left_hip_roll
+    left_hip_bracket: left_hip_bracket shape 0, left_hip_bracket shape 1
+    left_hip: left_hip shape 0, left_hip shape 2
+  left_hip_pitch
+    left_thigh: left_thigh shape 0, left_thigh shape 1
+    left_hip_bracket: left_hip_bracket shape 0, left_hip_bracket shape 1, left_hip_bracket shape 2, left_hip_bracket shape 3
+  left_knee
+    left_shin: left_shin shape 0
+    left_thigh: left_thigh shape 0, left_thigh shape 1
+  left_ankle
+    left_foot: left_foot shape 1
+    left_shin: left_shin shape 0
+  neck_pitch
+    neck: neck shape 0
+    trunk: trunk shape 0
+  head_pitch
+    neck_top: neck_top shape 0, neck_top shape 1, neck_top shape 2
+    neck: neck shape 0
+  head_yaw
+    head_mount: head_mount shape 0, head_mount shape 1, head_mount shape 4
+    neck_top: neck_top shape 0, neck_top shape 1, neck_top shape 2, neck_top shape 3, neck_top shape 4
+  head_roll
+    head: head shape 0
+    head_mount: head_mount shape 0, head_mount shape 1, head_mount shape 2, head_mount shape 3, head_mount shape 5
+  right_hip_yaw
+    right_hip: right_hip shape 0, right_hip shape 1, right_hip shape 2
+    trunk: trunk shape 0
+  right_hip_roll
+    right_hip_bracket: right_hip_bracket shape 0, right_hip_bracket shape 1
+    right_hip: right_hip shape 0, right_hip shape 2
+  right_hip_pitch
+    right_thigh: right_thigh shape 0, right_thigh shape 1
+    right_hip_bracket: right_hip_bracket shape 0, right_hip_bracket shape 1, right_hip_bracket shape 2, right_hip_bracket shape 3
+  right_knee
+    right_shin: right_shin shape 0
+    right_thigh: right_thigh shape 0, right_thigh shape 1
+  right_ankle
+    right_foot: right_foot shape 1
+    right_shin: right_shin shape 0
+
+roles
+  left leg: left_hip_yaw, left_hip_roll, left_hip_pitch, left_knee, left_ankle; foot left_foot; bends left_hip_pitch, left_knee, left_ankle
+  right leg: right_hip_yaw, right_hip_roll, right_hip_pitch, right_knee, right_ankle; foot right_foot; bends right_hip_pitch, right_knee, right_ankle
+  mirrors: left_hip_yaw/right_hip_yaw, left_hip_roll/right_hip_roll, left_hip_pitch/right_hip_pitch, left_knee/right_knee, left_ankle/right_ankle
+
+{
+  "name": "open-duck-mini",
+  "errors": [],
+  "warnings": [
+    "battery.+ may need 35.70 A at peak (motors stalled, computer busy), above its 10.00 A max discharge current"
+  ],
+  "mass": [
+    {
+      "body": "trunk",
+      "kg": 0.698526,
+      "parts": []
+    },
+    {
+      "body": "imu",
+      "kg": 0.0,
+      "parts": []
+    },
+    {
+      "body": "left_hip",
+      "kg": 0.06648,
+      "parts": []
+    },
+    {
+      "body": "left_hip_bracket",
+      "kg": 0.07516,
+      "parts": []
+    },
+    {
+      "body": "left_thigh",
+      "kg": 0.12407,
+      "parts": []
+    },
+    {
+      "body": "left_shin",
+      "kg": 0.07259,
+      "parts": []
+    },
+    {
+      "body": "left_foot",
+      "kg": 0.07524,
+      "parts": []
+    },
+    {
+      "body": "neck",
+      "kg": 0.06618,
+      "parts": []
+    },
+    {
+      "body": "neck_top",
+      "kg": 0.0169378,
+      "parts": []
+    },
+    {
+      "body": "head_mount",
+      "kg": 0.0918099,
+      "parts": []
+    },
+    {
+      "body": "head",
+      "kg": 0.352583,
+      "parts": []
+    },
+    {
+      "body": "left_antenna",
+      "kg": 0.00421629,
+      "parts": []
+    },
+    {
+      "body": "right_antenna",
+      "kg": 0.00421629,
+      "parts": []
+    },
+    {
+      "body": "right_hip",
+      "kg": 0.06648,
+      "parts": []
+    },
+    {
+      "body": "right_hip_bracket",
+      "kg": 0.07516,
+      "parts": []
+    },
+    {
+      "body": "right_thigh",
+      "kg": 0.12407,
+      "parts": []
+    },
+    {
+      "body": "right_shin",
+      "kg": 0.07259,
+      "parts": []
+    },
+    {
+      "body": "right_foot",
+      "kg": 0.07524,
+      "parts": []
+    }
+  ],
+  "total_kg": 2.0615494,
+  "power": [
+    {
+      "output": "battery.+",
+      "typical_a": 0.38234136,
+      "peak_a": 35.704403,
+      "limit_a": 10.0
+    },
+    {
+      "output": "regulator.OUT",
+      "typical_a": 0.10972,
+      "peak_a": 0.50972,
+      "limit_a": 5.0
+    },
+    {
+      "output": "pi.3V3",
+      "typical_a": 0.0123,
+      "peak_a": 0.0123,
+      "limit_a": 0.5
+    }
+  ],
+  "overlaps": [],
+  "joints": [
+    {
+      "joint": "left_hip_yaw",
+      "link": [
+        "left_hip",
+        [
+          "left_hip shape 0",
+          "left_hip shape 1",
+          "left_hip shape 2"
+        ]
+      ],
+      "holder": [
+        "trunk",
+        [
+          "trunk shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "left_hip_roll",
+      "link": [
+        "left_hip_bracket",
+        [
+          "left_hip_bracket shape 0",
+          "left_hip_bracket shape 1"
+        ]
+      ],
+      "holder": [
+        "left_hip",
+        [
+          "left_hip shape 0",
+          "left_hip shape 2"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "left_hip_pitch",
+      "link": [
+        "left_thigh",
+        [
+          "left_thigh shape 0",
+          "left_thigh shape 1"
+        ]
+      ],
+      "holder": [
+        "left_hip_bracket",
+        [
+          "left_hip_bracket shape 0",
+          "left_hip_bracket shape 1",
+          "left_hip_bracket shape 2",
+          "left_hip_bracket shape 3"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "left_knee",
+      "link": [
+        "left_shin",
+        [
+          "left_shin shape 0"
+        ]
+      ],
+      "holder": [
+        "left_thigh",
+        [
+          "left_thigh shape 0",
+          "left_thigh shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "left_ankle",
+      "link": [
+        "left_foot",
+        [
+          "left_foot shape 1"
+        ]
+      ],
+      "holder": [
+        "left_shin",
+        [
+          "left_shin shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "neck_pitch",
+      "link": [
+        "neck",
+        [
+          "neck shape 0"
+        ]
+      ],
+      "holder": [
+        "trunk",
+        [
+          "trunk shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "head_pitch",
+      "link": [
+        "neck_top",
+        [
+          "neck_top shape 0",
+          "neck_top shape 1",
+          "neck_top shape 2"
+        ]
+      ],
+      "holder": [
+        "neck",
+        [
+          "neck shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "head_yaw",
+      "link": [
+        "head_mount",
+        [
+          "head_mount shape 0",
+          "head_mount shape 1",
+          "head_mount shape 4"
+        ]
+      ],
+      "holder": [
+        "neck_top",
+        [
+          "neck_top shape 0",
+          "neck_top shape 1",
+          "neck_top shape 2",
+          "neck_top shape 3",
+          "neck_top shape 4"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "head_roll",
+      "link": [
+        "head",
+        [
+          "head shape 0"
+        ]
+      ],
+      "holder": [
+        "head_mount",
+        [
+          "head_mount shape 0",
+          "head_mount shape 1",
+          "head_mount shape 2",
+          "head_mount shape 3",
+          "head_mount shape 5"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_hip_yaw",
+      "link": [
+        "right_hip",
+        [
+          "right_hip shape 0",
+          "right_hip shape 1",
+          "right_hip shape 2"
+        ]
+      ],
+      "holder": [
+        "trunk",
+        [
+          "trunk shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_hip_roll",
+      "link": [
+        "right_hip_bracket",
+        [
+          "right_hip_bracket shape 0",
+          "right_hip_bracket shape 1"
+        ]
+      ],
+      "holder": [
+        "right_hip",
+        [
+          "right_hip shape 0",
+          "right_hip shape 2"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_hip_pitch",
+      "link": [
+        "right_thigh",
+        [
+          "right_thigh shape 0",
+          "right_thigh shape 1"
+        ]
+      ],
+      "holder": [
+        "right_hip_bracket",
+        [
+          "right_hip_bracket shape 0",
+          "right_hip_bracket shape 1",
+          "right_hip_bracket shape 2",
+          "right_hip_bracket shape 3"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_knee",
+      "link": [
+        "right_shin",
+        [
+          "right_shin shape 0"
+        ]
+      ],
+      "holder": [
+        "right_thigh",
+        [
+          "right_thigh shape 0",
+          "right_thigh shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "right_ankle",
+      "link": [
+        "right_foot",
+        [
+          "right_foot shape 1"
+        ]
+      ],
+      "holder": [
+        "right_shin",
+        [
+          "right_shin shape 0"
+        ]
+      ],
+      "problem": null
+    }
+  ],
+  "roles": {
+    "legs": [
+      {
+        "joints": [
+          "left_hip_yaw",
+          "left_hip_roll",
+          "left_hip_pitch",
+          "left_knee",
+          "left_ankle"
+        ],
+        "foot": "left_foot",
+        "knee": null,
+        "bends": [
+          "left_hip_pitch",
+          "left_knee",
+          "left_ankle"
+        ]
+      },
+      {
+        "joints": [
+          "right_hip_yaw",
+          "right_hip_roll",
+          "right_hip_pitch",
+          "right_knee",
+          "right_ankle"
+        ],
+        "foot": "right_foot",
+        "knee": null,
+        "bends": [
+          "right_hip_pitch",
+          "right_knee",
+          "right_ankle"
+        ]
+      }
+    ],
+    "arms": [],
+    "head": null
+  }
+}

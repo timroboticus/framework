@@ -1,0 +1,288 @@
+so101: passes
+warning: arm_adapter.OUT may need 16.38 A at peak (motors stalled, computer busy), above its 5.00 A rated current
+
+mass: 0.978 kg
+  base                           0.147 kg
+  shoulder                       0.100 kg
+  upper_arm                      0.103 kg
+  lower_arm                      0.104 kg
+  wrist                          0.079 kg
+  gripper                        0.087 kg
+  fixed_tip                      0.000 kg
+  moving_jaw                     0.012 kg
+  moving_tip                     0.000 kg
+  camera_post                    0.271 kg
+    camera_post shape 0          0.019 kg
+    camera_post shape 1          0.248 kg
+    camera_post shape 2          0.004 kg
+  camera                         0.075 kg
+
+power: typical, peak and limit
+  arm_adapter.OUT                0.18 A  16.38 A   5.00 A  over
+  pc_adapter.OUT                 0.67 A   1.50 A   5.00 A
+
+overlaps: 0
+
+joints, and what holds them
+  shoulder_pan
+    shoulder: shoulder shape 0
+    base: base shape 1
+  shoulder_lift
+    upper_arm: upper_arm shape 0
+    shoulder: shoulder shape 0, shoulder shape 1
+  elbow_flex
+    lower_arm: lower_arm shape 0
+    upper_arm: upper_arm shape 0, upper_arm shape 1
+  wrist_flex
+    wrist: wrist shape 0
+    lower_arm: lower_arm shape 0, lower_arm shape 1, lower_arm shape 2
+  wrist_roll
+    gripper: gripper shape 0
+    wrist: wrist shape 0
+  gripper
+    moving_jaw: moving_jaw shape 0
+    gripper: gripper shape 0, gripper shape 1
+
+roles
+  arm: shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll; hand gripper on gripper, fingers gripper and moving_jaw
+
+{
+  "name": "so101",
+  "errors": [],
+  "warnings": [
+    "arm_adapter.OUT may need 16.38 A at peak (motors stalled, computer busy), above its 5.00 A rated current"
+  ],
+  "mass": [
+    {
+      "body": "base",
+      "kg": 0.147,
+      "parts": []
+    },
+    {
+      "body": "shoulder",
+      "kg": 0.100006,
+      "parts": []
+    },
+    {
+      "body": "upper_arm",
+      "kg": 0.103,
+      "parts": []
+    },
+    {
+      "body": "lower_arm",
+      "kg": 0.104,
+      "parts": []
+    },
+    {
+      "body": "wrist",
+      "kg": 0.079,
+      "parts": []
+    },
+    {
+      "body": "gripper",
+      "kg": 0.087,
+      "parts": []
+    },
+    {
+      "body": "fixed_tip",
+      "kg": 0.0,
+      "parts": []
+    },
+    {
+      "body": "moving_jaw",
+      "kg": 0.012,
+      "parts": []
+    },
+    {
+      "body": "moving_tip",
+      "kg": 0.0,
+      "parts": []
+    },
+    {
+      "body": "camera_post",
+      "kg": 0.271464,
+      "parts": [
+        [
+          "camera_post shape 0",
+          0.0190464
+        ],
+        [
+          "camera_post shape 1",
+          0.24839999
+        ],
+        [
+          "camera_post shape 2",
+          0.0040176
+        ]
+      ]
+    },
+    {
+      "body": "camera",
+      "kg": 0.075,
+      "parts": [
+        [
+          "camera",
+          0.075
+        ]
+      ]
+    }
+  ],
+  "total_kg": 0.97847,
+  "power": [
+    {
+      "output": "arm_adapter.OUT",
+      "typical_a": 0.17999999,
+      "peak_a": 16.38,
+      "limit_a": 5.0
+    },
+    {
+      "output": "pc_adapter.OUT",
+      "typical_a": 0.67,
+      "peak_a": 1.5,
+      "limit_a": 5.0
+    }
+  ],
+  "overlaps": [],
+  "joints": [
+    {
+      "joint": "shoulder_pan",
+      "link": [
+        "shoulder",
+        [
+          "shoulder shape 0"
+        ]
+      ],
+      "holder": [
+        "base",
+        [
+          "base shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "shoulder_lift",
+      "link": [
+        "upper_arm",
+        [
+          "upper_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "shoulder",
+        [
+          "shoulder shape 0",
+          "shoulder shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "elbow_flex",
+      "link": [
+        "lower_arm",
+        [
+          "lower_arm shape 0"
+        ]
+      ],
+      "holder": [
+        "upper_arm",
+        [
+          "upper_arm shape 0",
+          "upper_arm shape 1"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_flex",
+      "link": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "holder": [
+        "lower_arm",
+        [
+          "lower_arm shape 0",
+          "lower_arm shape 1",
+          "lower_arm shape 2"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "wrist_roll",
+      "link": [
+        "gripper",
+        [
+          "gripper shape 0"
+        ]
+      ],
+      "holder": [
+        "wrist",
+        [
+          "wrist shape 0"
+        ]
+      ],
+      "problem": null
+    },
+    {
+      "joint": "gripper",
+      "link": [
+        "moving_jaw",
+        [
+          "moving_jaw shape 0"
+        ]
+      ],
+      "holder": [
+        "gripper",
+        [
+          "gripper shape 0",
+          "gripper shape 1"
+        ]
+      ],
+      "problem": null
+    }
+  ],
+  "roles": {
+    "legs": [],
+    "arms": [
+      {
+        "joints": [
+          "shoulder_pan",
+          "shoulder_lift",
+          "elbow_flex",
+          "wrist_flex",
+          "wrist_roll"
+        ],
+        "hand": {
+          "joint": "gripper",
+          "link": "gripper",
+          "at_m": [
+            0.012,
+            -0.098,
+            0.0002
+          ],
+          "points": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "across": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "fingers": [
+            "gripper",
+            "moving_jaw"
+          ],
+          "width": null
+        }
+      }
+    ],
+    "head": null
+  }
+}

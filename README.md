@@ -97,6 +97,22 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - A mount with `outside: (position_m, pitch_deg, yaw_deg)` puts a part on the outside of its link, where it adds
   its mass and can be hit. Without it, the part is inside and its mass counts as the link's.
 
+### Checking a robot (`check`)
+- `RobotFile::read(file, body, carried)`: a robot file, with its body if it has joints: `body/body.ron`, by default
+  in the folder beside the file with its name, and its looks from `body/meshes/` (without all of them, it is checked
+  without looks). `carried: [Carried { folder, at_m }]` puts other bodies on its first link, named
+  `"{folder name}_base"`, such as an arm on a base. `RobotFile::jointed(design, body, looks, carried)` does the same
+  from texts. `is_jointed(text)`; `read_meshes(link, folder, &mut meshes)`.
+- `check(&RobotFile, &PartCatalog) -> Check`: builds it as `build_robot` or `build_jointed` do, and gives `errors`,
+  `warnings`, `mass` (what each body weighs, and the parts of one without an `inertial`) and `total_kg`, `power`
+  (each supply: `typical_a`, `peak_a`, `limit_a`, from engine's `Netlist::supplies`), `overlaps` (shapes or parts
+  inside each other by over 1 mm as it starts, as boxes, other than a link's and the one it hangs on), `joints`
+  (`holds`: for each joint the shapes, parts and looks of both links that hold it, or its `problem`) and `roles`.
+  `passed()` is true without errors and overlaps; `reason()` is the first thing wrong. It prints as text and
+  serializes as JSON.
+- `cargo run --example check -- ROBOT.ron [--parts DIR]... [--body DIR] [--carry DIR@X,Y,Z]... [--json]` prints
+  it, and exits with 1 if it fails.
+
 ### Firmware (`firmware`)
 Building blocks for `engine::Controller`s, like the libraries real firmware uses.
 - `HBridgePins { in1, in2, pwm, reversed }`: one IN1/IN2/PWM channel (e.g. TB6612FNG);

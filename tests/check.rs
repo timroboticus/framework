@@ -1,0 +1,104 @@
+//! The report of `check` on robots of every kind, against snapshots in `tests/snapshots/`. With
+//! `UPDATE_SNAPSHOTS=1` it writes them anew.
+
+use std::path::{Path, PathBuf};
+
+use bevy::prelude::Vec3;
+use engine::catalog::PartCatalog;
+use framework::check::{Carried, Check, RobotFile, check};
+
+fn here(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+}
+
+fn catalog() -> PartCatalog {
+    let mut catalog = parts::catalog();
+    catalog.load_dir(&here("tests/robots/my_parts")).unwrap();
+    catalog
+}
+
+fn snapshot(name: &str, check: &Check) {
+    let text = format!(
+        "{check}\n{}\n",
+        serde_json::to_string_pretty(check).unwrap()
+    );
+    let file = here(&format!("tests/snapshots/{name}.txt"));
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() || !file.exists() {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, &text).unwrap();
+    }
+    let expected = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        expected == text,
+        "{name} differs from its snapshot; UPDATE_SNAPSHOTS=1 writes it anew:\n{text}"
+    );
+}
+
+fn read(file: &str, carried: &[Carried]) -> RobotFile {
+    RobotFile::read(&here(file), None, carried).unwrap()
+}
+
+/// A robot of `tests/robots` with `old` replaced by `new` in its body.
+fn broken(name: &str, old: &str, new: &str) -> Check {
+    let folder = here(&format!("tests/robots/{name}"));
+    let design = std::fs::read_to_string(folder.with_extension("ron")).unwrap();
+    let body = std::fs::read_to_string(folder.join("body.ron")).unwrap();
+    assert!(body.contains(old), "{name} has no `{old}`");
+    let robot = RobotFile::jointed(&design, &body.replacen(old, new, 1), &folder, Vec::new());
+    check(&robot.unwrap(), &catalog())
+}
+
+#[test]
+fn robots_that_work_pass() {
+    let lekiwi = [Carried {
+        folder: here("tests/robots/so101"),
+        at_m: Vec3::new(0.0, 0.057, -0.067),
+    }];
+    for (name, file, carried) in [
+        ("rover", "examples/robots/rover.ron", &[][..]),
+        ("open-duck-mini", "tests/robots/open-duck-mini.ron", &[]),
+        ("so101", "tests/robots/so101.ron", &[]),
+        ("lekiwi", "tests/robots/lekiwi.ron", &lekiwi),
+        ("my_robot", "tests/robots/my_robot.ron", &[]),
+        ("my_robot_pi", "tests/robots/my_robot_pi.ron", &[]),
+    ] {
+        let report = check(&read(file, carried), &catalog());
+        assert!(report.passed(), "{report}");
+        snapshot(name, &report);
+    }
+}
+
+#[test]
+fn a_floating_joint_fails() {
+    let report = broken(
+        "so101",
+        "position_m: (0.0202, -0.0234, -0.0188)",
+        "position_m: (0.2202, -0.0234, -0.0188)",
+    );
+    assert!(!report.passed());
+    let held = report.joints.iter().find(|h| h.joint == "gripper").unwrap();
+    assert!(held.problem.is_some());
+    snapshot("so101-floating-jaw", &report);
+}
+
+#[test]
+fn a_finger_without_a_pad_fails() {
+    let report = broken(
+        "so101",
+        "shape: Box((0.0096, 0.016, 0.012)), grips: true",
+        "shape: Box((0.0096, 0.016, 0.012))",
+    );
+    assert!(!report.passed());
+    snapshot("so101-no-pad", &report);
+}
+
+#[test]
+fn an_unmirrored_leg_fails() {
+    let report = broken(
+        "open-duck-mini",
+        "joint: (name: \"right_knee\", axis: (0, 1, 0)",
+        "joint: (name: \"right_knee\", axis: (1, 0, 0)",
+    );
+    assert!(!report.passed());
+    snapshot("open-duck-mini-unmirrored", &report);
+}

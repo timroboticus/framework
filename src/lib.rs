@@ -1,6 +1,7 @@
 //! Robot-level API on top of `engine`: robots assembled from catalog parts and firmware building
 //! blocks.
 
+pub mod check;
 pub mod firmware;
 pub mod jointed;
 pub mod robot;
