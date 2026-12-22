@@ -31,9 +31,9 @@ fn read(file: &str, carried: &[Carried]) -> RobotFile {
     RobotFile::read(&here(file), None, carried).unwrap()
 }
 
-/// A robot of `tests/robots` with `old` replaced by `new` in its body.
+/// A robot of `framework::robots` with `old` replaced by `new` in its body.
 fn broken(name: &str, old: &str, new: &str) -> Check {
-    let folder = here(&format!("tests/robots/{name}"));
+    let folder = framework::robots::folder().join(name);
     let design = std::fs::read_to_string(folder.with_extension("ron")).unwrap();
     let body = std::fs::read_to_string(folder.join("body.ron")).unwrap();
     assert!(body.contains(old), "{name} has no `{old}`");
@@ -44,14 +44,14 @@ fn broken(name: &str, old: &str, new: &str) -> Check {
 #[test]
 fn robots_that_work_pass() {
     let lekiwi = [Carried {
-        folder: here("tests/robots/so101"),
+        folder: framework::robots::folder().join("so101"),
         at_m: Vec3::new(0.0, 0.057, -0.067),
     }];
     for (name, file, carried) in [
         ("rover", "examples/robots/rover.ron", &[][..]),
-        ("open-duck-mini", "tests/robots/open-duck-mini.ron", &[]),
-        ("so101", "tests/robots/so101.ron", &[]),
-        ("lekiwi", "tests/robots/lekiwi.ron", &lekiwi),
+        ("open-duck-mini", "robots/open-duck-mini.ron", &[]),
+        ("so101", "robots/so101.ron", &[]),
+        ("lekiwi", "robots/lekiwi.ron", &lekiwi),
     ] {
         let report = check(&read(file, carried), &parts::catalog());
         assert!(report.passed(), "{report}");
@@ -92,4 +92,13 @@ fn an_unmirrored_leg_fails() {
     );
     assert!(!report.passed());
     snapshot("open-duck-mini-unmirrored", &report);
+}
+
+#[test]
+fn every_robot_has_its_design_and_body() {
+    for name in framework::robots::NAMES {
+        let folder = framework::robots::folder();
+        assert!(folder.join(format!("{name}.ron")).is_file(), "{name}");
+        assert!(folder.join(name).join("body.ron").is_file(), "{name}");
+    }
 }

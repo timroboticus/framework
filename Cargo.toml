@@ -2,6 +2,7 @@
 name = "framework"
 version = "0.12.0"
 edition = "2024"
+links = "framework"
 license = "MIT OR Apache-2.0"
 
 [dependencies]

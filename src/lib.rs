@@ -5,6 +5,7 @@ pub mod check;
 pub mod firmware;
 pub mod jointed;
 pub mod robot;
+pub mod robots;
 pub mod roles;
 pub mod spread;
 mod support;

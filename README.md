@@ -117,6 +117,12 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `cargo run --example check -- ROBOT.ron [--parts DIR]... [--body DIR] [--carry DIR@X,Y,Z]... [--json]` prints
   it, and exits with 1 if it fails.
 
+### Robots that come with it (`robots`)
+- `robots/`: the SO-101 arm, LeKiwi (that arm on a base with three omni wheels) and the Open Duck Mini, each a
+  `<name>.ron` with its body in `<name>/body.ron`; `check` passes on all three. `robots::NAMES` lists them and
+  `robots::folder()` is where they are. A build script of a crate that depends on framework gets the same folder in
+  `DEP_FRAMEWORK_ROBOTS` (robots-gym ships its copies of them from there).
+
 ### Families of designs (`variants`)
 - `Variants` (RON, `Variants::from_ron`, `read`): `choices`, each with a `name` and either `options` (`Pick { name,
   set: { PATH: value } }`, fields that change together) or a `range` (`paths`, `low`, `high`: one number for all of
