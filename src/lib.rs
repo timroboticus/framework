@@ -7,6 +7,7 @@ pub mod jointed;
 pub mod robot;
 pub mod roles;
 mod support;
+pub mod variants;
 
 pub mod prelude {
     pub use crate::firmware::{

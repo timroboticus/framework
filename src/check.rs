@@ -9,7 +9,7 @@ use engine::catalog::PartCatalog;
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::jointed::{JointedDesign, Link, Meshes, build_jointed, with_additions};
+use crate::jointed::{JointedDesign, Link, Meshes, build_jointed, build_plain, with_additions};
 use crate::robot::{RobotDesign, build_robot, overlap_message, overlaps};
 use crate::roles::Roles;
 pub use crate::support::{Held, holds};
@@ -271,7 +271,10 @@ pub fn check(robot: &RobotFile, catalog: &PartCatalog) -> Check {
                             .map(|m| m.part.clone()),
                     );
                     check.mass = masses(build.body(), &|name| links.iter().any(|l| l == name));
-                    check.overlaps = build
+                    // Looks collide only as the shapes, which the plain robot has as they are.
+                    let plain =
+                        build_plain(design, body, catalog).unwrap_or_else(|_| build.clone());
+                    check.overlaps = plain
                         .overlapping()
                         .into_iter()
                         .map(|(a, b, deep)| Overlap {

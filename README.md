@@ -113,6 +113,21 @@ For a body that somebody designed, with a drive on every joint and a program on 
 - `cargo run --example check -- ROBOT.ron [--parts DIR]... [--body DIR] [--carry DIR@X,Y,Z]... [--json]` prints
   it, and exits with 1 if it fails.
 
+### Families of designs (`variants`)
+- `Variants` (RON, `Variants::from_ron`, `read`): `choices`, each with a `name` and either `options` (`Pick { name,
+  set: { PATH: value } }`, fields that change together) or a `range` (`paths`, `low`, `high`: one number for all of
+  them; with `scale: true` a field is multiplied by it, a tuple in all its numbers). `count` (16) variants are drawn
+  with `seed` (0).
+  The original is always one option of a choice. A value is a number, a text or a tuple of numbers.
+- A path names fields from the top of the robot file (`base.wheel_radius_m`, `joints.knee.torque_limit_nm`) or,
+  after `body.`, of its body (`body.links.shin.position_m.y`). In a list a step is a number, the `name` or `part`
+  of an element, or its kind (`mounts.Caster.position_m.1`). `links.NAME` finds a link anywhere. In a tuple a step
+  is a number or `x`, `y`, `z`, `w`; the kind of an enum goes into it (`shapes.0.shape.Box.z`).
+- `draw() -> Vec<Variant>`: the same every time. `pick(&[option of each choice])`, where 0 is the original and a
+  range has `low` (1) and `high` (2), and `options()` (names, the original first) are for a search over designs.
+- `Variant { label, edits }::apply(design, body) -> (design, body)`: the texts with the fields changed, without
+  comments. Unknown paths are errors. Build and `check` each to keep only those that work.
+
 ### Firmware (`firmware`)
 Building blocks for `engine::Controller`s, like the libraries real firmware uses.
 - `HBridgePins { in1, in2, pwm, reversed }`: one IN1/IN2/PWM channel (e.g. TB6612FNG);
