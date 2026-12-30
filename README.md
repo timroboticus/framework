@@ -121,9 +121,11 @@ For a body that somebody designed, with a drive on every joint and a program on 
 
 ### Robots that come with it (`robots`)
 - `robots/`: the SO-101 arm, LeKiwi (that arm on a base with three omni wheels) and the Open Duck Mini, each a
-  `<name>.ron` with its body in `<name>/body.ron`; `check` passes on all three. `robots::NAMES` lists them and
-  `robots::folder()` is where they are. A build script of a crate that depends on framework gets the same folder in
-  `DEP_FRAMEWORK_ROBOTS` (robots-gym ships its copies of them from there).
+  `<name>.ron` with its body in `<name>/body.ron`; `check` passes on all three. `robots::NAMES` lists them,
+  and `robots::design(name)` and `robots::body(name)` are their texts, which are in the program itself. `robots::folder()`
+  is where they were on the computer that compiled: for tools and tests there, not for a program that goes to another
+  computer. A build script of a crate that depends on framework gets the same folder in `DEP_FRAMEWORK_ROBOTS`
+  (robots-gym ships its copies of them from there).
 
 ### Families of designs (`variants`)
 - `Variants` (RON, `Variants::from_ron`, `read`): `choices`, each with a `name` and either `options` (`Pick { name,
