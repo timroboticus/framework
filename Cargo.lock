@@ -2337,8 +2337,8 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.20.0"
-source = "git+https://github.com/timroboticus/engine?tag=v0.20.0#6a597bccebdc990343d21dd4f7b7b3711a306a97"
+version = "0.21.0"
+source = "git+https://github.com/timroboticus/engine?tag=v0.21.0#9899adf54cfbad0b54bfb5552b990607fee52490"
 dependencies = [
  "bevy",
  "bytemuck",
@@ -2532,7 +2532,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "framework"
-version = "0.18.0"
+version = "0.19.0"
 dependencies = [
  "bevy",
  "engine",
@@ -4017,8 +4017,8 @@ dependencies = [
 
 [[package]]
 name = "parts"
-version = "0.18.0"
-source = "git+https://github.com/timroboticus/parts?tag=v0.18.0#795786552321bbbb6bbdb610e0ac201ab216c528"
+version = "0.19.0"
+source = "git+https://github.com/timroboticus/parts?tag=v0.19.0#6263550952687cf77c13fb9e46ed10be0296864a"
 dependencies = [
  "engine",
 ]
