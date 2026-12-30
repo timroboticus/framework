@@ -95,10 +95,22 @@ fn an_unmirrored_leg_fails() {
 }
 
 #[test]
-fn every_robot_has_its_design_and_body() {
-    for name in framework::robots::NAMES {
-        let folder = framework::robots::folder();
-        assert!(folder.join(format!("{name}.ron")).is_file(), "{name}");
-        assert!(folder.join(name).join("body.ron").is_file(), "{name}");
+fn every_robot_is_in_the_program() {
+    use framework::robots::{NAMES, body, design, folder};
+    let mut on_disk: Vec<String> = std::fs::read_dir(folder())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ron"))
+        .map(|p| p.file_stem().unwrap().to_str().unwrap().to_string())
+        .collect();
+    on_disk.sort();
+    let mut named = NAMES.map(String::from).to_vec();
+    named.sort();
+    assert_eq!(on_disk, named);
+    for name in NAMES {
+        let read = |file: String| std::fs::read_to_string(folder().join(file)).unwrap();
+        assert_eq!(design(name).unwrap(), read(format!("{name}.ron")));
+        assert_eq!(body(name).unwrap(), read(format!("{name}/body.ron")));
     }
+    assert!(design("no such robot").is_none());
 }
